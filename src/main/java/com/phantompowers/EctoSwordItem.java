@@ -30,6 +30,17 @@ import net.minecraft.world.phys.Vec3;
  * Paint it at the Hunter Workbench to change the blade colour; upgrades make it hit harder.
  */
 public class EctoSwordItem extends Item {
+	/** Drawn by EctoSwordRenderer (the glowing blade), through Forge's custom item renderer. */
+	@Override
+	public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+		consumer.accept(new net.minecraftforge.client.extensions.common.IClientItemExtensions() {
+			@Override
+			public net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer getCustomRenderer() {
+				return com.phantompowers.compat.BuiltinItemRendererRegistry.renderer();
+			}
+		});
+	}
+
 	public static final int IGNITE_TICKS = 6;
 	public static final int DEFAULT_COLOR = 0x46FF8C;
 
