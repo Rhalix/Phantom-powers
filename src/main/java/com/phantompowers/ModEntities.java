@@ -9,171 +9,175 @@ import com.phantompowers.entity.WishkeeperEntity;
 import com.phantompowers.entity.RoomGhostEntity;
 import com.phantompowers.entity.GhostJailerEntity;
 import com.phantompowers.entity.HostileGhostEntity;
-import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnGroup;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
+import com.phantompowers.compat.FabricDefaultAttributeRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 
 public final class ModEntities {
-	public static final EntityType<com.phantompowers.entity.MissileEntity> MISSILE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.MissileEntity> MISSILE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("wrist_missile"),
-			EntityType.Builder.<com.phantompowers.entity.MissileEntity>create(com.phantompowers.entity.MissileEntity::new, SpawnGroup.MISC)
-					.dimensions(0.3f, 0.3f).maxTrackingRange(8).trackingTickInterval(1).build("wrist_missile"));
+			EntityType.Builder.<com.phantompowers.entity.MissileEntity>of(com.phantompowers.entity.MissileEntity::new, MobCategory.MISC)
+					.sized(0.3f, 0.3f).clientTrackingRange(8).updateInterval(1).build("wrist_missile"));
 
-	public static final EntityType<com.phantompowers.entity.EctoConstructEntity> ECTO_CONSTRUCT = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.EctoConstructEntity> ECTO_CONSTRUCT = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ecto_construct"),
-			EntityType.Builder.<com.phantompowers.entity.EctoConstructEntity>create(com.phantompowers.entity.EctoConstructEntity::new, SpawnGroup.MISC)
-					.dimensions(1.0f, 1.0f).maxTrackingRange(10).trackingTickInterval(1).makeFireImmune().build("ecto_construct"));
+			EntityType.Builder.<com.phantompowers.entity.EctoConstructEntity>of(com.phantompowers.entity.EctoConstructEntity::new, MobCategory.MISC)
+					.sized(1.0f, 1.0f).clientTrackingRange(10).updateInterval(1).fireImmune().build("ecto_construct"));
 
-	public static final EntityType<com.phantompowers.entity.GhostCloneEntity> GHOST_CLONE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.GhostCloneEntity> GHOST_CLONE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ghost_clone"),
-			EntityType.Builder.create(com.phantompowers.entity.GhostCloneEntity::new, SpawnGroup.MISC)
-					.dimensions(0.6f, 1.8f).maxTrackingRange(10).trackingTickInterval(2).build("ghost_clone"));
+			EntityType.Builder.of(com.phantompowers.entity.GhostCloneEntity::new, MobCategory.MISC)
+					.sized(0.6f, 1.8f).clientTrackingRange(10).updateInterval(2).build("ghost_clone"));
 
-	public static final EntityType<com.phantompowers.entity.GhostBikeEntity> GHOST_BIKE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.GhostBikeEntity> GHOST_BIKE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ghost_bike"),
-			EntityType.Builder.<com.phantompowers.entity.GhostBikeEntity>create(com.phantompowers.entity.GhostBikeEntity::new, SpawnGroup.MISC)
-					.dimensions(1.1f, 1.2f).maxTrackingRange(10).build("ghost_bike"));
+			EntityType.Builder.<com.phantompowers.entity.GhostBikeEntity>of(com.phantompowers.entity.GhostBikeEntity::new, MobCategory.MISC)
+					.sized(1.1f, 1.2f).clientTrackingRange(10).build("ghost_bike"));
 
-	public static final EntityType<com.phantompowers.entity.RevEntity> REV = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.RevEntity> REV = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("rev"),
-			EntityType.Builder.create(com.phantompowers.entity.RevEntity::new, SpawnGroup.MONSTER)
-					.dimensions(1.7f, 2.3f).maxTrackingRange(12).trackingTickInterval(1).makeFireImmune().build("rev"));
+			EntityType.Builder.of(com.phantompowers.entity.RevEntity::new, MobCategory.MONSTER)
+					.sized(1.7f, 2.3f).clientTrackingRange(12).updateInterval(1).fireImmune().build("rev"));
 
-	public static final EntityType<com.phantompowers.entity.RoxyEntity> ROXY = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.RoxyEntity> ROXY = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("roxy"),
-			EntityType.Builder.create(com.phantompowers.entity.RoxyEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.7f, 2.0f).maxTrackingRange(12).makeFireImmune().build("roxy"));
+			EntityType.Builder.of(com.phantompowers.entity.RoxyEntity::new, MobCategory.MONSTER)
+					.sized(0.7f, 2.0f).clientTrackingRange(12).fireImmune().build("roxy"));
 
-	public static final EntityType<com.phantompowers.entity.ShadeEntity> SHADE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.ShadeEntity> SHADE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("shade"),
-			EntityType.Builder.create(com.phantompowers.entity.ShadeEntity::new, SpawnGroup.MONSTER)
-					.dimensions(1.0f, 2.8f).maxTrackingRange(10).makeFireImmune().build("shade"));
+			EntityType.Builder.of(com.phantompowers.entity.ShadeEntity::new, MobCategory.MONSTER)
+					.sized(1.0f, 2.8f).clientTrackingRange(10).fireImmune().build("shade"));
 
-	public static final EntityType<com.phantompowers.entity.KissEntity> KISS = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.KissEntity> KISS = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("kiss"),
-			EntityType.Builder.<com.phantompowers.entity.KissEntity>create(com.phantompowers.entity.KissEntity::new, SpawnGroup.MISC)
-					.dimensions(0.4f, 0.4f).maxTrackingRange(8).trackingTickInterval(2).build("kiss"));
+			EntityType.Builder.<com.phantompowers.entity.KissEntity>of(com.phantompowers.entity.KissEntity::new, MobCategory.MISC)
+					.sized(0.4f, 0.4f).clientTrackingRange(8).updateInterval(2).build("kiss"));
 
-	public static final EntityType<com.phantompowers.entity.PinkOrbEntity> PINK_ORB = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.PinkOrbEntity> PINK_ORB = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("pink_orb"),
-			EntityType.Builder.<com.phantompowers.entity.PinkOrbEntity>create(com.phantompowers.entity.PinkOrbEntity::new, SpawnGroup.MISC)
-					.dimensions(0.5f, 0.5f).maxTrackingRange(8).trackingTickInterval(2).build("pink_orb"));
+			EntityType.Builder.<com.phantompowers.entity.PinkOrbEntity>of(com.phantompowers.entity.PinkOrbEntity::new, MobCategory.MISC)
+					.sized(0.5f, 0.5f).clientTrackingRange(8).updateInterval(2).build("pink_orb"));
 
-	public static final EntityType<com.phantompowers.entity.GhostNetProjectile> GHOST_NET_PROJECTILE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.GhostNetProjectile> GHOST_NET_PROJECTILE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ghost_net_projectile"),
-			EntityType.Builder.<com.phantompowers.entity.GhostNetProjectile>create(com.phantompowers.entity.GhostNetProjectile::new, SpawnGroup.MISC)
-					.dimensions(0.4f, 0.4f).maxTrackingRange(8).trackingTickInterval(2).build("ghost_net_projectile"));
+			EntityType.Builder.<com.phantompowers.entity.GhostNetProjectile>of(com.phantompowers.entity.GhostNetProjectile::new, MobCategory.MISC)
+					.sized(0.4f, 0.4f).clientTrackingRange(8).updateInterval(2).build("ghost_net_projectile"));
 
-	public static final EntityType<com.phantompowers.entity.GhostNetTrapEntity> GHOST_NET_TRAP = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.GhostNetTrapEntity> GHOST_NET_TRAP = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ghost_net_trap"),
-			EntityType.Builder.<com.phantompowers.entity.GhostNetTrapEntity>create(com.phantompowers.entity.GhostNetTrapEntity::new, SpawnGroup.MISC)
-					.dimensions(0.5f, 0.5f).maxTrackingRange(10).trackingTickInterval(1).makeFireImmune().build("ghost_net_trap"));
+			EntityType.Builder.<com.phantompowers.entity.GhostNetTrapEntity>of(com.phantompowers.entity.GhostNetTrapEntity::new, MobCategory.MISC)
+					.sized(0.5f, 0.5f).clientTrackingRange(10).updateInterval(1).fireImmune().build("ghost_net_trap"));
 
-	public static final EntityType<com.phantompowers.entity.GhoulEntity> GHOUL = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("ghoul"),
-			EntityType.Builder.create(com.phantompowers.entity.GhoulEntity::new, SpawnGroup.MONSTER).dimensions(0.7f, 2.2f).maxTrackingRange(10).build("ghoul"));
-	public static final EntityType<com.phantompowers.entity.SpecterKnightEntity> SPECTER_KNIGHT = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("specter_knight"),
-			EntityType.Builder.create(com.phantompowers.entity.SpecterKnightEntity::new, SpawnGroup.MONSTER).dimensions(0.7f, 2.1f).maxTrackingRange(10).build("specter_knight"));
-	public static final EntityType<com.phantompowers.entity.LostSoulEntity> LOST_SOUL = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("lost_soul"),
-			EntityType.Builder.create(com.phantompowers.entity.LostSoulEntity::new, SpawnGroup.CREATURE).dimensions(0.6f, 2.0f).maxTrackingRange(10).build("lost_soul"));
-	public static final EntityType<com.phantompowers.entity.GhostYetiEntity> GHOST_YETI = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("ghost_yeti"),
-			EntityType.Builder.create(com.phantompowers.entity.GhostYetiEntity::new, SpawnGroup.CREATURE).dimensions(1.4f, 2.4f).maxTrackingRange(10).build("ghost_yeti"));
+	public static final EntityType<com.phantompowers.entity.GhoulEntity> GHOUL = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("ghoul"),
+			EntityType.Builder.of(com.phantompowers.entity.GhoulEntity::new, MobCategory.MONSTER).sized(0.7f, 2.2f).clientTrackingRange(10).build("ghoul"));
+	public static final EntityType<com.phantompowers.entity.SpecterKnightEntity> SPECTER_KNIGHT = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("specter_knight"),
+			EntityType.Builder.of(com.phantompowers.entity.SpecterKnightEntity::new, MobCategory.MONSTER).sized(0.7f, 2.1f).clientTrackingRange(10).build("specter_knight"));
+	public static final EntityType<com.phantompowers.entity.LostSoulEntity> LOST_SOUL = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("lost_soul"),
+			EntityType.Builder.of(com.phantompowers.entity.LostSoulEntity::new, MobCategory.CREATURE).sized(0.6f, 2.0f).clientTrackingRange(10).build("lost_soul"));
+	public static final EntityType<com.phantompowers.entity.GhostYetiEntity> GHOST_YETI = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("ghost_yeti"),
+			EntityType.Builder.of(com.phantompowers.entity.GhostYetiEntity::new, MobCategory.CREATURE).sized(1.4f, 2.4f).clientTrackingRange(10).build("ghost_yeti"));
 
-	public static final EntityType<com.phantompowers.entity.PlayerCloneEntity> PLAYER_CLONE = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("player_clone"),
-			EntityType.Builder.create(com.phantompowers.entity.PlayerCloneEntity::new, SpawnGroup.MISC).dimensions(0.5f, 1.45f).maxTrackingRange(10).build("player_clone"));
+	public static final EntityType<com.phantompowers.entity.PlayerCloneEntity> PLAYER_CLONE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("player_clone"),
+			EntityType.Builder.of(com.phantompowers.entity.PlayerCloneEntity::new, MobCategory.MISC).sized(0.5f, 1.45f).clientTrackingRange(10).build("player_clone"));
 
-	public static final EntityType<com.phantompowers.entity.DoloraEntity> DOLORA = Registry.register(Registries.ENTITY_TYPE, PhantomMod.id("dolora"),
-			EntityType.Builder.create(com.phantompowers.entity.DoloraEntity::new, SpawnGroup.MONSTER).dimensions(0.7f, 2.0f).maxTrackingRange(12).makeFireImmune().build("dolora"));
+	public static final EntityType<com.phantompowers.entity.DoloraEntity> DOLORA = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE, PhantomMod.id("dolora"),
+			EntityType.Builder.of(com.phantompowers.entity.DoloraEntity::new, MobCategory.MONSTER).sized(0.7f, 2.0f).clientTrackingRange(12).fireImmune().build("dolora"));
 
-	public static final EntityType<HostileGhostEntity> HOSTILE_GHOST = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<HostileGhostEntity> HOSTILE_GHOST = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("hostile_ghost"),
-			EntityType.Builder.create(HostileGhostEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.7f, 1.9f).maxTrackingRange(10).build("hostile_ghost"));
+			EntityType.Builder.of(HostileGhostEntity::new, MobCategory.MONSTER)
+					.sized(0.7f, 1.9f).clientTrackingRange(10).build("hostile_ghost"));
 
-	public static final EntityType<FriendlyGhostEntity> FRIENDLY_GHOST = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<FriendlyGhostEntity> FRIENDLY_GHOST = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("friendly_ghost"),
-			EntityType.Builder.create(FriendlyGhostEntity::new, SpawnGroup.AMBIENT)
-					.dimensions(0.7f, 1.9f).maxTrackingRange(10).build("friendly_ghost"));
+			EntityType.Builder.of(FriendlyGhostEntity::new, MobCategory.AMBIENT)
+					.sized(0.7f, 1.9f).clientTrackingRange(10).build("friendly_ghost"));
 
-	public static final EntityType<GhostJailerEntity> GHOST_JAILER = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<GhostJailerEntity> GHOST_JAILER = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ghost_jailer"),
-			EntityType.Builder.create(GhostJailerEntity::new, SpawnGroup.MONSTER)
-					.dimensions(1.45f, 3.8f).maxTrackingRange(12).makeFireImmune().build("ghost_jailer"));
+			EntityType.Builder.of(GhostJailerEntity::new, MobCategory.MONSTER)
+					.sized(1.45f, 3.8f).clientTrackingRange(12).fireImmune().build("ghost_jailer"));
 
-	public static final EntityType<GliderEntity> GLIDER = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<GliderEntity> GLIDER = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("hover_glider"),
-			EntityType.Builder.<GliderEntity>create(GliderEntity::new, SpawnGroup.MISC)
-					.dimensions(1.6f, 0.3f).maxTrackingRange(10).build("hover_glider"));
+			EntityType.Builder.<GliderEntity>of(GliderEntity::new, MobCategory.MISC)
+					.sized(1.6f, 0.3f).clientTrackingRange(10).build("hover_glider"));
 
-	public static final EntityType<com.phantompowers.entity.SkimmerEntity> SKIMMER = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.SkimmerEntity> SKIMMER = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("ecto_skimmer"),
-			EntityType.Builder.<com.phantompowers.entity.SkimmerEntity>create(com.phantompowers.entity.SkimmerEntity::new, SpawnGroup.MISC)
-					.dimensions(2.6f, 2.2f).maxTrackingRange(12).build("ecto_skimmer"));
+			EntityType.Builder.<com.phantompowers.entity.SkimmerEntity>of(com.phantompowers.entity.SkimmerEntity::new, MobCategory.MISC)
+					.sized(2.6f, 2.2f).clientTrackingRange(12).build("ecto_skimmer"));
 
-	public static final EntityType<com.phantompowers.entity.SeatEntity> SEAT = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.SeatEntity> SEAT = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("seat"),
-			EntityType.Builder.<com.phantompowers.entity.SeatEntity>create(com.phantompowers.entity.SeatEntity::new, SpawnGroup.MISC)
-					.dimensions(0.1f, 0.1f).maxTrackingRange(8).disableSaving().build("seat"));
+			EntityType.Builder.<com.phantompowers.entity.SeatEntity>of(com.phantompowers.entity.SeatEntity::new, MobCategory.MISC)
+					.sized(0.1f, 0.1f).clientTrackingRange(8).noSave().build("seat"));
 
-	public static final EntityType<CrateKingEntity> CRATE_KING = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<CrateKingEntity> CRATE_KING = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("crate_king"),
-			EntityType.Builder.create(CrateKingEntity::new, SpawnGroup.MONSTER)
-					.dimensions(1.4f, 3.6f).maxTrackingRange(12).makeFireImmune().build("crate_king"));
+			EntityType.Builder.of(CrateKingEntity::new, MobCategory.MONSTER)
+					.sized(1.4f, 3.6f).clientTrackingRange(12).fireImmune().build("crate_king"));
 
-	public static final EntityType<com.phantompowers.entity.ChefGhoulashEntity> CHEF_GHOULASH = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.ChefGhoulashEntity> CHEF_GHOULASH = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("chef_ghoulash"),
-			EntityType.Builder.create(com.phantompowers.entity.ChefGhoulashEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.9f, 2.2f).maxTrackingRange(12).makeFireImmune().build("chef_ghoulash"));
+			EntityType.Builder.of(com.phantompowers.entity.ChefGhoulashEntity::new, MobCategory.MONSTER)
+					.sized(0.9f, 2.2f).clientTrackingRange(12).fireImmune().build("chef_ghoulash"));
 
-	public static final EntityType<com.phantompowers.entity.FoodProjectileEntity> FOOD_PROJECTILE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.FoodProjectileEntity> FOOD_PROJECTILE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("food_projectile"),
-			EntityType.Builder.<com.phantompowers.entity.FoodProjectileEntity>create(com.phantompowers.entity.FoodProjectileEntity::new, SpawnGroup.MISC)
-					.dimensions(0.4f, 0.4f).maxTrackingRange(6).trackingTickInterval(10).build("food_projectile"));
+			EntityType.Builder.<com.phantompowers.entity.FoodProjectileEntity>of(com.phantompowers.entity.FoodProjectileEntity::new, MobCategory.MISC)
+					.sized(0.4f, 0.4f).clientTrackingRange(6).updateInterval(10).build("food_projectile"));
 
-	public static final EntityType<com.phantompowers.entity.RageWyvernEntity> RAGE_WYVERN = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.RageWyvernEntity> RAGE_WYVERN = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("rage_wyvern"),
-			EntityType.Builder.create(com.phantompowers.entity.RageWyvernEntity::new, SpawnGroup.MONSTER)
-					.dimensions(3.8f, 3.4f).maxTrackingRange(16).trackingTickInterval(1).makeFireImmune().build("rage_wyvern"));
+			EntityType.Builder.of(com.phantompowers.entity.RageWyvernEntity::new, MobCategory.MONSTER)
+					.sized(3.8f, 3.4f).clientTrackingRange(16).updateInterval(1).fireImmune().build("rage_wyvern"));
 
-	public static final EntityType<com.phantompowers.entity.WyvernFireballEntity> WYVERN_FIREBALL = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.WyvernFireballEntity> WYVERN_FIREBALL = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("wyvern_fireball"),
-			EntityType.Builder.<com.phantompowers.entity.WyvernFireballEntity>create(com.phantompowers.entity.WyvernFireballEntity::new, SpawnGroup.MISC)
-					.dimensions(0.5f, 0.5f).maxTrackingRange(8).trackingTickInterval(2).build("wyvern_fireball"));
+			EntityType.Builder.<com.phantompowers.entity.WyvernFireballEntity>of(com.phantompowers.entity.WyvernFireballEntity::new, MobCategory.MISC)
+					.sized(0.5f, 0.5f).clientTrackingRange(8).updateInterval(2).build("wyvern_fireball"));
 
-	public static final EntityType<com.phantompowers.entity.TownspersonEntity> TOWNSPERSON = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.TownspersonEntity> TOWNSPERSON = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("townsperson"),
-			EntityType.Builder.create(com.phantompowers.entity.TownspersonEntity::new, SpawnGroup.CREATURE)
-					.dimensions(0.6f, 1.8f).maxTrackingRange(10).build("townsperson"));
+			EntityType.Builder.of(com.phantompowers.entity.TownspersonEntity::new, MobCategory.CREATURE)
+					.sized(0.6f, 1.8f).clientTrackingRange(10).build("townsperson"));
 
-	public static final EntityType<com.phantompowers.entity.CollectorEntity> COLLECTOR = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<com.phantompowers.entity.CollectorEntity> COLLECTOR = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("collector"),
-			EntityType.Builder.create(com.phantompowers.entity.CollectorEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.8f, 2.3f).maxTrackingRange(12).makeFireImmune().build("collector"));
+			EntityType.Builder.of(com.phantompowers.entity.CollectorEntity::new, MobCategory.MONSTER)
+					.sized(0.8f, 2.3f).clientTrackingRange(12).fireImmune().build("collector"));
 
-	public static final EntityType<CrateProjectileEntity> CRATE_PROJECTILE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<CrateProjectileEntity> CRATE_PROJECTILE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("crate_projectile"),
-			EntityType.Builder.<CrateProjectileEntity>create(CrateProjectileEntity::new, SpawnGroup.MISC)
-					.dimensions(0.6f, 0.6f).maxTrackingRange(6).trackingTickInterval(10).build("crate_projectile"));
+			EntityType.Builder.<CrateProjectileEntity>of(CrateProjectileEntity::new, MobCategory.MISC)
+					.sized(0.6f, 0.6f).clientTrackingRange(6).updateInterval(10).build("crate_projectile"));
 
-	public static final EntityType<VoltageEntity> VOLTAGE = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<VoltageEntity> VOLTAGE = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("voltage"),
-			EntityType.Builder.create(VoltageEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.9f, 2.9f).maxTrackingRange(12).makeFireImmune().build("voltage"));
+			EntityType.Builder.of(VoltageEntity::new, MobCategory.MONSTER)
+					.sized(0.9f, 2.9f).clientTrackingRange(12).fireImmune().build("voltage"));
 
-	public static final EntityType<RoomGhostEntity> ROOM_GHOST = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<RoomGhostEntity> ROOM_GHOST = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("room_ghost"),
-			EntityType.Builder.create(RoomGhostEntity::new, SpawnGroup.MONSTER)
-					.dimensions(0.7f, 1.9f).maxTrackingRange(10).build("room_ghost"));
+			EntityType.Builder.of(RoomGhostEntity::new, MobCategory.MONSTER)
+					.sized(0.7f, 1.9f).clientTrackingRange(10).build("room_ghost"));
 
-	public static final EntityType<WishkeeperEntity> WISHKEEPER = Registry.register(Registries.ENTITY_TYPE,
+	public static final EntityType<WishkeeperEntity> WISHKEEPER = com.phantompowers.compat.Reg.register(BuiltInRegistries.ENTITY_TYPE,
 			PhantomMod.id("wishkeeper"),
-			EntityType.Builder.create(WishkeeperEntity::new, SpawnGroup.MONSTER)
-					.dimensions(1.1f, 3.3f).maxTrackingRange(12).makeFireImmune().build("wishkeeper"));
+			EntityType.Builder.of(WishkeeperEntity::new, MobCategory.MONSTER)
+					.sized(1.1f, 3.3f).clientTrackingRange(12).fireImmune().build("wishkeeper"));
 
 	private ModEntities() {}
 
 	public static void init() {
+	}
+
+	/** Default attributes for each mob (run by Forge's attribute event, once every attribute exists). */
+	public static void registerAttributes() {
 		FabricDefaultAttributeRegistry.register(HOSTILE_GHOST, HostileGhostEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(PLAYER_CLONE, com.phantompowers.entity.PlayerCloneEntity.createAttributes());
 		FabricDefaultAttributeRegistry.register(DOLORA, com.phantompowers.entity.DoloraEntity.createAttributes());

@@ -1,45 +1,45 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.phantompowers.PhantomMod;
 import com.phantompowers.entity.RoxyEntity;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRendererFactory;
-import net.minecraft.client.render.entity.MobEntityRenderer;
-import net.minecraft.client.render.entity.feature.FeatureRenderer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 
-public class RoxyRenderer extends MobEntityRenderer<RoxyEntity, RoxyModel> {
-	private static final Identifier TEXTURE = PhantomMod.id("textures/entity/roxy.png");
-	private static final Identifier GLOW = PhantomMod.id("textures/entity/roxy_glow.png");
+public class RoxyRenderer extends MobRenderer<RoxyEntity, RoxyModel> {
+	private static final ResourceLocation TEXTURE = PhantomMod.id("textures/entity/roxy.png");
+	private static final ResourceLocation GLOW = PhantomMod.id("textures/entity/roxy_glow.png");
 
-	public RoxyRenderer(EntityRendererFactory.Context ctx) {
-		super(ctx, new RoxyModel(ctx.getPart(RoxyModel.LAYER)), 0.5f);
-		this.addFeature(new FeatureRenderer<>(this) {
+	public RoxyRenderer(EntityRendererProvider.Context ctx) {
+		super(ctx, new RoxyModel(ctx.bakeLayer(RoxyModel.LAYER)), 0.5f);
+		this.addLayer(new RenderLayer<>(this) {
 			@Override
-			public void render(MatrixStack matrices, VertexConsumerProvider consumers, int light, RoxyEntity e,
+			public void render(PoseStack matrices, MultiBufferSource consumers, int light, RoxyEntity e,
 					float limbAngle, float limbDistance, float tickDelta, float age, float headYaw, float headPitch) {
-				getContextModel().render(matrices, consumers.getBuffer(RenderLayer.getEyes(GLOW)), 0xF000F0, OverlayTexture.DEFAULT_UV, -1);
+				getParentModel().renderToBuffer(matrices, consumers.getBuffer(RenderType.eyes(GLOW)), 0xF000F0, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
 			}
 		});
 	}
 
 	@Override
-	public Identifier getTexture(RoxyEntity e) {
+	public ResourceLocation getTextureLocation(RoxyEntity e) {
 		return TEXTURE;
 	}
 
 	@Override
-	protected void scale(RoxyEntity e, MatrixStack matrices, float amount) {
+	protected void scale(RoxyEntity e, PoseStack matrices, float amount) {
 		float s = 1.0f;
 		matrices.scale(s, s, s);
 	}
 
 	@Override
-	protected int getBlockLight(RoxyEntity e, BlockPos pos) {
+	protected int getBlockLightLevel(RoxyEntity e, BlockPos pos) {
 		return 15;
 	}
 }

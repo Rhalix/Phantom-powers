@@ -3,14 +3,14 @@ package com.phantompowers.client;
 import com.phantompowers.GhostFlags;
 import com.phantompowers.SuitColors;
 import com.phantompowers.network.SuitColorsPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
+import com.phantompowers.compat.ClientPlayNetworking;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 
 /**
  * Paint your own ghost suit: pick a part (suit, stripes, gloves, boots, trail &amp; glow), choose any colour
@@ -34,18 +34,18 @@ public class GhostSuitScreen extends Screen {
 	private int dragging; // 0 none, 1 square, 2 hue
 	// layout
 	private int previewW, cx, sqX, sqY, sqW, sqH, hueY;
-	private ButtonWidget[] partButtons;
-	private ButtonWidget glowButton, tailButton;
+	private Button[] partButtons;
+	private Button glowButton, tailButton;
 
 	public GhostSuitScreen(Screen parent) {
-		super(Text.literal("Ghost Suit"));
+		super(Component.literal("Ghost Suit"));
 		this.parent = parent;
 	}
 
 	@Override
 	protected void init() {
 		if (!previewing) {
-			int[] mine = client != null && client.player != null ? GhostFlags.CLIENT_SUIT_COLORS.get(client.player.getUuid()) : null;
+			int[] mine = minecraft != null && minecraft.player != null ? GhostFlags.CLIENT_SUIT_COLORS.get(minecraft.player.getUUID()) : null;
 			preview = SuitColors.sanitize(mine == null ? SuitColors.CLASSIC : mine);
 		}
 		previewing = true;
@@ -58,12 +58,12 @@ public class GhostSuitScreen extends Screen {
 		int rightW = left + panelW - 8 - cx;
 
 		// part tabs
-		partButtons = new ButtonWidget[SuitColors.PART_NAMES.length];
+		partButtons = new Button[SuitColors.PART_NAMES.length];
 		int tabW = rightW / partButtons.length;
 		for (int i = 0; i < partButtons.length; i++) {
 			final int k = i;
-			partButtons[i] = addDrawableChild(ButtonWidget.builder(Text.literal(SuitColors.PART_NAMES[i].replace("Trail & Glow", "Glow")), b -> selectPart(k))
-					.dimensions(cx + i * tabW, top + 22, tabW - 2, 16).build());
+			partButtons[i] = addRenderableWidget(Button.builder(Component.literal(SuitColors.PART_NAMES[i].replace("Trail & Glow", "Glow")), b -> selectPart(k))
+					.bounds(cx + i * tabW, top + 22, tabW - 2, 16).build());
 		}
 		// colour picker area
 		sqX = cx;
@@ -77,23 +77,23 @@ public class GhostSuitScreen extends Screen {
 		int pw = rightW / perRow;
 		for (int i = 0; i < SuitColors.PRESETS.length; i++) {
 			final int k = i;
-			addDrawableChild(ButtonWidget.builder(Text.literal(SuitColors.PRESET_NAMES[i]), b -> {
+			addRenderableWidget(Button.builder(Component.literal(SuitColors.PRESET_NAMES[i]), b -> {
 						preview = SuitColors.PRESETS[k].clone();
 						selectPart(part);
 					})
-					.dimensions(cx + (i % perRow) * pw, presetY + 10 + (i / perRow) * 18, pw - 2, 16).build());
+					.bounds(cx + (i % perRow) * pw, presetY + 10 + (i / perRow) * 18, pw - 2, 16).build());
 		}
-		glowButton = addDrawableChild(ButtonWidget.builder(Text.empty(), b -> preview[SuitColors.FLAGS] ^= 1)
-				.dimensions(sqX + sqW + 6, sqY + 30, left + panelW - 8 - (sqX + sqW + 6), 16).build());
-		tailButton = addDrawableChild(ButtonWidget.builder(Text.empty(), b -> previewTail = !previewTail)
-				.dimensions(left + 8, top + panelH - 26, previewW - 4, 20).build());
+		glowButton = addRenderableWidget(Button.builder(Component.empty(), b -> preview[SuitColors.FLAGS] ^= 1)
+				.bounds(sqX + sqW + 6, sqY + 30, left + panelW - 8 - (sqX + sqW + 6), 16).build());
+		tailButton = addRenderableWidget(Button.builder(Component.empty(), b -> previewTail = !previewTail)
+				.bounds(left + 8, top + panelH - 26, previewW - 4, 20).build());
 		int bw = Math.min(80, (rightW - 4) / 2);
-		addDrawableChild(ButtonWidget.builder(Text.literal("Wear it"), b -> {
+		addRenderableWidget(Button.builder(Component.literal("Wear it"), b -> {
 			ClientPlayNetworking.send(new SuitColorsPayload(preview.clone()));
-			close();
-		}).dimensions(left + panelW - 8 - bw * 2 - 4, top + panelH - 26, bw, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("Cancel"), b -> close())
-				.dimensions(left + panelW - 8 - bw, top + panelH - 26, bw, 20).build());
+			onClose();
+		}).bounds(left + panelW - 8 - bw * 2 - 4, top + panelH - 26, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Cancel"), b -> onClose())
+				.bounds(left + panelW - 8 - bw, top + panelH - 26, bw, 20).build());
 		selectPart(part);
 	}
 
@@ -110,10 +110,10 @@ public class GhostSuitScreen extends Screen {
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		previewing = false;
 		previewTail = false;
-		if (client != null) client.setScreen(parent);
+		if (minecraft != null) minecraft.setScreen(parent);
 	}
 
 	@Override
@@ -122,9 +122,8 @@ public class GhostSuitScreen extends Screen {
 		previewTail = false;
 	}
 
-	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		super.renderBackground(ctx, mouseX, mouseY, delta);
+		public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		super.renderBackground(ctx);
 		int edge = preview[SuitColors.GLOW] | 0xFF000000;
 		for (int i = 4; i >= 1; i--) ctx.fill(left - i, top - i, left + panelW + i, top + panelH + i, (0x10 * (5 - i)) << 24 | (edge & 0xFFFFFF));
 		ctx.fillGradient(left, top, left + panelW, top + panelH, 0xF00A1A12, 0xF0050A08);
@@ -136,16 +135,18 @@ public class GhostSuitScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx, mouseX, mouseY, delta);
 		for (int i = 0; i < partButtons.length; i++) partButtons[i].active = i != part;
-		glowButton.setMessage(Text.literal("Glow: " + ((preview[SuitColors.FLAGS] & 1) != 0 ? "ON" : "OFF")));
-		tailButton.setMessage(Text.literal(previewTail ? "Show legs" : "Show tail"));
+		glowButton.setMessage(Component.literal("Glow: " + ((preview[SuitColors.FLAGS] & 1) != 0 ? "ON" : "OFF")));
+		tailButton.setMessage(Component.literal(previewTail ? "Show legs" : "Show tail"));
 		super.render(ctx, mouseX, mouseY, delta);
-		TextRenderer tr = textRenderer;
-		ctx.drawCenteredTextWithShadow(tr, "Customize Ghost Suit", left + panelW / 2, top + 8, 0xFF66FF99);
-		if (client != null && client.player != null) {
-			InventoryScreen.drawEntity(ctx, left + 10, top + 26, left + 4 + previewW, top + panelH - 32,
-					Math.min(52, (panelH - 70) / 3), 0.0625f, mouseX, mouseY, client.player);
+		Font tr = font;
+		ctx.drawCenteredString(tr, "Customize Ghost Suit", left + panelW / 2, top + 8, 0xFF66FF99);
+		if (minecraft != null && minecraft.player != null) {
+			int x1 = left + 10, y1 = top + 26, x2 = left + 4 + previewW, y2 = top + panelH - 32;
+			InventoryScreen.renderEntityInInventoryFollowsMouse(ctx, (x1 + x2) / 2, y2 - 8, Math.min(52, (panelH - 70) / 3),
+					(x1 + x2) / 2f - mouseX, (y1 + y2) / 2f - 20 - mouseY, minecraft.player);
 		}
 
 		// shade square: saturation left->right, brightness top->bottom
@@ -168,7 +169,7 @@ public class GhostSuitScreen extends Screen {
 		ctx.fill(rx, sqY, rx + rw, sqY + 24, 0xFF000000);
 		ctx.fill(rx + 1, sqY + 1, rx + rw - 1, sqY + 23, 0xFF000000 | preview[part]);
 		String hex = String.format("#%06X", preview[part]);
-		ctx.drawCenteredTextWithShadow(tr, hex, rx + rw / 2, sqY + 8, val > 0.6f && sat < 0.5f ? 0xFF202020 : 0xFFFFFFFF);
+		ctx.drawCenteredString(tr, hex, rx + rw / 2, sqY + 8, val > 0.6f && sat < 0.5f ? 0xFF202020 : 0xFFFFFFFF);
 		// mini palette of every part
 		int py = sqY + 52;
 		for (int i = 0; i < SuitColors.PART_NAMES.length; i++) {
@@ -188,7 +189,7 @@ public class GhostSuitScreen extends Screen {
 			ctx.fill(x, swY, x + sw - 2, swY + 14, hov ? 0xFFFFFFFF : 0xFF000000);
 			ctx.fill(x + 1, swY + 1, x + sw - 3, swY + 13, 0xFF000000 | SWATCHES[i]);
 		}
-		ctx.drawTextWithShadow(tr, "Presets", cx, hueY + 10 + 30, 0xFFB8C8BE);
+		ctx.drawString(tr, "Presets", cx, hueY + 10 + 30, 0xFFB8C8BE);
 	}
 
 	@Override
@@ -216,7 +217,7 @@ public class GhostSuitScreen extends Screen {
 		// click a part in the mini palette to edit it
 		int rx = sqX + sqW + 6, rw = left + panelW - 8 - rx, py = sqY + 52;
 		if (my >= py && my < py + 10 && mx >= rx && mx < rx + rw) {
-			selectPart(MathHelper.clamp((int) ((mx - rx) / (rw / SuitColors.PART_NAMES.length)), 0, SuitColors.PART_NAMES.length - 1));
+			selectPart(Mth.clamp((int) ((mx - rx) / (rw / SuitColors.PART_NAMES.length)), 0, SuitColors.PART_NAMES.length - 1));
 			return true;
 		}
 		return false;
@@ -239,21 +240,21 @@ public class GhostSuitScreen extends Screen {
 
 	private void pick(double mx, double my) {
 		if (dragging == 1) {
-			sat = MathHelper.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
-			val = MathHelper.clamp(1f - (float) ((my - sqY) / (sqH - 1)), 0f, 1f);
+			sat = Mth.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
+			val = Mth.clamp(1f - (float) ((my - sqY) / (sqH - 1)), 0f, 1f);
 		} else if (dragging == 2) {
-			hue = MathHelper.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
+			hue = Mth.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
 		}
 		apply();
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 
 	static int fromHsv(float h, float s, float v) {
-		return MathHelper.hsvToRgb(Math.min(h, 0.9999f), s, v) & 0xFFFFFF;
+		return Mth.hsvToRgb(Math.min(h, 0.9999f), s, v) & 0xFFFFFF;
 	}
 
 	static float[] toHsv(int rgb) {

@@ -1,11 +1,11 @@
 # Phantom Powers
 
-A ghost-powers mod for **Minecraft 1.21.1** with **Fabric**.
+A ghost-powers mod for **Minecraft 1.20.1** with **Forge** (this is the `forge-1.20.1` branch; the Fabric 1.21.1 version is on `main`).
 
 ## Install
-1. Install **Fabric Loader** for 1.21.1 (fabricmc.net/use).
-2. Put **Fabric API** (for 1.21.1) and `phantom-powers-1.0.0.jar` in your `.minecraft/mods` folder.
-3. Start Minecraft with the Fabric profile.
+1. Install **Forge** for 1.20.1 (47.3.0 or newer, files.minecraftforge.net).
+2. Put `phantom-powers-forge-1.20.1-1.0.0.jar` in your `.minecraft/mods` folder (no other mods needed).
+3. Start Minecraft with the Forge profile.
 
 ## Getting your powers
 1. Build a **Ghost Portal** like the lab portal from the show: a small ring of **Ghost Portal Frame** blocks

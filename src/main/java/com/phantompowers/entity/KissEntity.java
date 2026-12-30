@@ -1,26 +1,26 @@
 package com.phantompowers.entity;
 
 import com.phantompowers.ModEntities;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.projectile.thrown.ThrownItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** One of Roxy's blown kisses: a glowing pink heart. It leaves you lovestruck (slow and weak); heartbreaker kisses explode. */
-public class KissEntity extends ThrownItemEntity {
+public class KissEntity extends ThrowableItemProjectile {
 	private boolean explosive;
 	private boolean fromPlayer;
 	private LivingEntity homing;
@@ -34,11 +34,11 @@ public class KissEntity extends ThrownItemEntity {
 		return t == getOwner() || (!fromPlayer && t instanceof AbstractGhostEntity);
 	}
 
-	public KissEntity(EntityType<? extends KissEntity> type, World world) {
+	public KissEntity(EntityType<? extends KissEntity> type, Level world) {
 		super(type, world);
 	}
 
-	public KissEntity(World world, LivingEntity owner, boolean explosive) {
+	public KissEntity(Level world, LivingEntity owner, boolean explosive) {
 		super(ModEntities.KISS, owner, world);
 		this.explosive = explosive;
 	}
@@ -53,54 +53,53 @@ public class KissEntity extends ThrownItemEntity {
 	}
 
 	@Override
-	protected double getGravity() {
-		return 0;
-	}
+	protected float getGravity() {
+		return (float) (0);}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (!getWorld().isClient) {
-			if (age > 100) discard();
+		if (!level().isClientSide) {
+			if (tickCount > 100) discard();
 			// gently curve toward the target
-			if (homing != null && homing.isAlive() && age > 4 && age < 50) {
-				Vec3d want = homing.getPos().add(0, homing.getHeight() * 0.6, 0).subtract(getPos()).normalize().multiply(getVelocity().length());
-				setVelocity(getVelocity().lerp(want, 0.08));
-				velocityModified = true;
+			if (homing != null && homing.isAlive() && tickCount > 4 && tickCount < 50) {
+				Vec3 want = homing.position().add(0, homing.getBbHeight() * 0.6, 0).subtract(position()).normalize().scale(getDeltaMovement().length());
+				setDeltaMovement(getDeltaMovement().lerp(want, 0.08));
+				hurtMarked = true;
 			}
-		} else if (age % 2 == 0) {
-			getWorld().addParticle(ParticleTypes.HEART, getX(), getY(), getZ(), 0, 0.02, 0);
+		} else if (tickCount % 2 == 0) {
+			level().addParticle(ParticleTypes.HEART, getX(), getY(), getZ(), 0, 0.02, 0);
 		}
 	}
 
 	@Override
-	protected void onEntityHit(EntityHitResult hit) {
-		super.onEntityHit(hit);
+	protected void onHitEntity(EntityHitResult hit) {
+		super.onHitEntity(hit);
 		Entity t = hit.getEntity();
 		if (ignores(t)) return;
 		Entity owner = getOwner();
 		float dmg = explosive ? 6f : 5f;
 		if (fromPlayer) dmg *= com.phantompowers.HunterSuit.ghostBonus(t);
-		t.damage(getDamageSources().indirectMagic(this, owner), dmg);
+		t.hurt(damageSources().indirectMagic(this, owner), dmg);
 		if (t instanceof LivingEntity le) {
-			le.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 70, 1));
-			le.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 70, 0));
-			le.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, explosive ? 80 : 40, 0));
+			le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1));
+			le.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 70, 0));
+			le.addEffect(new MobEffectInstance(MobEffects.CONFUSION, explosive ? 80 : 40, 0));
 		}
 	}
 
 	@Override
-	protected void onCollision(HitResult hit) {
+	protected void onHit(HitResult hit) {
 		if (hit instanceof EntityHitResult eh && ignores(eh.getEntity())) return;
-		super.onCollision(hit);
-		if (getWorld() instanceof ServerWorld w && !isRemoved()) {
-			w.spawnParticles(ParticleTypes.HEART, getX(), getY(), getZ(), explosive ? 14 : 6, 0.4, 0.4, 0.4, 0.1);
-			w.playSound(null, getX(), getY(), getZ(), com.phantompowers.ModSounds.KISS_SMOOCH, SoundCategory.HOSTILE, 0.9f, 1.35f);
-			w.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, SoundCategory.HOSTILE, 0.6f, 1.8f);
+		super.onHit(hit);
+		if (level() instanceof ServerLevel w && !isRemoved()) {
+			w.sendParticles(ParticleTypes.HEART, getX(), getY(), getZ(), explosive ? 14 : 6, 0.4, 0.4, 0.4, 0.1);
+			w.playSound(null, getX(), getY(), getZ(), com.phantompowers.ModSounds.KISS_SMOOCH, SoundSource.HOSTILE, 0.9f, 1.35f);
+			w.playSound(null, getX(), getY(), getZ(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.HOSTILE, 0.6f, 1.8f);
 			if (explosive) {
-				w.spawnParticles(ParticleTypes.FLASH, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
-				for (Entity e : w.getOtherEntities(this, getBoundingBox().expand(2.5), e -> e instanceof LivingEntity && !(e instanceof AbstractGhostEntity))) {
-					e.damage(getDamageSources().indirectMagic(this, getOwner()), 4f);
+				w.sendParticles(ParticleTypes.FLASH, getX(), getY(), getZ(), 1, 0, 0, 0, 0);
+				for (Entity e : w.getEntities(this, getBoundingBox().inflate(2.5), e -> e instanceof LivingEntity && !(e instanceof AbstractGhostEntity))) {
+					e.hurt(damageSources().indirectMagic(this, getOwner()), 4f);
 				}
 			}
 			discard();
@@ -112,15 +111,15 @@ public class KissEntity extends ThrownItemEntity {
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Explosive", explosive);
 		nbt.putBoolean("FromPlayer", fromPlayer);
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
 		explosive = nbt.getBoolean("Explosive");
 		fromPlayer = nbt.getBoolean("FromPlayer");
 	}

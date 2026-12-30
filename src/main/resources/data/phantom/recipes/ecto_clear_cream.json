@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:honey_bottle"
+    },
+    {
+      "item": "minecraft:glow_berries"
+    },
+    {
+      "item": "phantom:ectoplasm"
+    }
+  ],
+  "result": {
+    "count": 2,
+    "item": "phantom:ecto_clear_cream"
+  }
+}

@@ -1,20 +1,20 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import com.phantompowers.entity.GhostNetProjectile;
 import com.phantompowers.entity.GhostNetTrapEntity;
-import net.minecraft.client.render.Frustum;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.EntityRenderer;
-import net.minecraft.client.render.entity.EntityRendererFactory;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.random.Random;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 /**
@@ -26,82 +26,82 @@ public final class GhostNetRenderer {
 
 	/** The sprung net around a trapped ghost. */
 	public static class Trap extends EntityRenderer<GhostNetTrapEntity> {
-		public Trap(EntityRendererFactory.Context ctx) {
+		public Trap(EntityRendererProvider.Context ctx) {
 			super(ctx);
 		}
 
 		@Override
 		public boolean shouldRender(GhostNetTrapEntity entity, Frustum frustum, double x, double y, double z) {
-			return entity.squaredDistanceTo(x, y, z) < 96 * 96;
+			return entity.distanceToSqr(x, y, z) < 96 * 96;
 		}
 
 		@Override
-		public void render(GhostNetTrapEntity e, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider consumers, int light) {
-			matrices.push();
-			Entity target = e.getWorld().getEntityById(e.targetId());
+		public void render(GhostNetTrapEntity e, float yaw, float tickDelta, PoseStack matrices, MultiBufferSource consumers, int light) {
+			matrices.pushPose();
+			Entity target = e.level().getEntity(e.targetId());
 			if (target != null) {
-				Vec3d off = target.getLerpedPos(tickDelta).subtract(e.getLerpedPos(tickDelta));
+				Vec3 off = target.getPosition(tickDelta).subtract(e.getPosition(tickDelta));
 				matrices.translate(off.x, off.y, off.z);
 			}
-			float time = e.age + tickDelta;
+			float time = e.tickCount + tickDelta;
 			float pop = Math.min(1f, time / 6f);
 			pop = 1f - (1f - pop) * (1f - pop) * (1f - pop);
-			float overshoot = pop < 1f ? 1f : 1f + 0.06f * MathHelper.sin(Math.min(time - 6f, 12f) * 0.9f) * Math.max(0f, 1f - (time - 6f) / 12f);
+			float overshoot = pop < 1f ? 1f : 1f + 0.06f * Mth.sin(Math.min(time - 6f, 12f) * 0.9f) * Math.max(0f, 1f - (time - 6f) / 12f);
 			float struggle = e.struggleAmount();
 			// Thrashing makes the cage jolt and bulge
-			Random r = Random.create((long) (time * 0.5f) * 977L + e.getId());
+			RandomSource r = RandomSource.create((long) (time * 0.5f) * 977L + e.getId());
 			float shake = struggle * 0.06f;
 			matrices.translate((r.nextFloat() - 0.5f) * shake, 0, (r.nextFloat() - 0.5f) * shake);
-			float w = e.boxWidth() * pop * overshoot * (1f + struggle * 0.05f * MathHelper.sin(time * 1.3f));
+			float w = e.boxWidth() * pop * overshoot * (1f + struggle * 0.05f * Mth.sin(time * 1.3f));
 			float h = e.boxHeight() * pop * overshoot;
 			matrices.translate(0, (e.boxHeight() - h) * 0.5f - 0.2f, 0);
-			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 0.6f));
+			matrices.mulPose(Axis.YP.rotationDegrees(time * 0.6f));
 			cube(matrices, consumers, w, h, time, struggle, true, e.getId());
-			matrices.pop();
+			matrices.popPose();
 			super.render(e, yaw, tickDelta, matrices, consumers, light);
 		}
 
 		@Override
-		public Identifier getTexture(GhostNetTrapEntity entity) {
+		public ResourceLocation getTextureLocation(GhostNetTrapEntity entity) {
 			return com.phantompowers.PhantomMod.id("textures/misc/white.png");
 		}
 	}
 
 	/** A thrown net: a small cube tumbling through the air. */
 	public static class Thrown extends EntityRenderer<GhostNetProjectile> {
-		public Thrown(EntityRendererFactory.Context ctx) {
+		public Thrown(EntityRendererProvider.Context ctx) {
 			super(ctx);
 		}
 
 		@Override
-		public void render(GhostNetProjectile e, float yaw, float tickDelta, MatrixStack matrices, VertexConsumerProvider consumers, int light) {
-			matrices.push();
-			float time = e.age + tickDelta;
+		public void render(GhostNetProjectile e, float yaw, float tickDelta, PoseStack matrices, MultiBufferSource consumers, int light) {
+			matrices.pushPose();
+			float time = e.tickCount + tickDelta;
 			float s = 0.36f;
 			matrices.translate(0, 0.12f, 0);
-			matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(time * 25f));
-			matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(time * 17f));
+			matrices.mulPose(Axis.YP.rotationDegrees(time * 25f));
+			matrices.mulPose(Axis.XP.rotationDegrees(time * 17f));
 			matrices.translate(0, -s / 2, 0);
 			cube(matrices, consumers, s, s, time, 0f, false, e.getId());
-			matrices.pop();
+			matrices.popPose();
 			super.render(e, yaw, tickDelta, matrices, consumers, light);
 		}
 
 		@Override
-		public Identifier getTexture(GhostNetProjectile entity) {
+		public ResourceLocation getTextureLocation(GhostNetProjectile entity) {
 			return com.phantompowers.PhantomMod.id("textures/misc/white.png");
 		}
 	}
 
 	/** The glowing mesh cube, from y=0 to y=h, centred on x/z. */
-	static void cube(MatrixStack matrices, VertexConsumerProvider consumers, float w, float h, float time, float struggle,
+	static void cube(PoseStack matrices, MultiBufferSource consumers, float w, float h, float time, float struggle,
 			boolean big, int seed) {
-		VertexConsumer vc = consumers.getBuffer(RenderLayer.getLightning());
-		Matrix4f m = matrices.peek().getPositionMatrix();
+		VertexConsumer vc = consumers.getBuffer(RenderType.lightning());
+		Matrix4f m = matrices.last().pose();
 		float hw = w / 2;
 		// colour drifts from cyan-green toward angry orange as the victim fights it
-		int cr = (int) MathHelper.lerp(struggle, 90, 255), cg = (int) MathHelper.lerp(struggle, 255, 170), cb = (int) MathHelper.lerp(struggle, 220, 90);
-		float flicker = 0.85f + 0.15f * MathHelper.sin(time * 2.7f);
+		int cr = (int) Mth.lerpInt(struggle, 90, 255), cg = (int) Mth.lerpInt(struggle, 255, 170), cb = (int) Mth.lerpInt(struggle, 220, 90);
+		float flicker = 0.85f + 0.15f * Mth.sin(time * 2.7f);
 
 		// faint skin on all six faces
 		int skin = (int) ((big ? 26 : 60) * flicker);
@@ -152,14 +152,14 @@ public final class GhostNetRenderer {
 
 		// electric arcs crackling across the faces
 		if (big) {
-			Random r = Random.create((long) (time / 2f) * 7919L + seed);
+			RandomSource r = RandomSource.create((long) (time / 2f) * 7919L + seed);
 			int arcs = 2 + (int) (struggle * 4);
 			for (int k = 0; k < arcs; k++) {
 				int side = r.nextInt(4);
 				float x = -hw + r.nextFloat() * w, y = r.nextFloat() * h;
 				for (int s = 0; s < 5; s++) {
-					float x2 = MathHelper.clamp(x + (r.nextFloat() - 0.5f) * 0.5f, -hw, hw);
-					float y2 = MathHelper.clamp(y + (r.nextFloat() - 0.5f) * 0.5f, 0, h);
+					float x2 = Mth.clamp(x + (r.nextFloat() - 0.5f) * 0.5f, -hw, hw);
+					float y2 = Mth.clamp(y + (r.nextFloat() - 0.5f) * 0.5f, 0, h);
 					sideLine(vc, m, side, hw + 0.01f, x, y, x2, y2, 0.018f, 235, 255, 255, 230);
 					x = x2;
 					y = y2;
@@ -211,13 +211,13 @@ public final class GhostNetRenderer {
 	private static void face(VertexConsumer vc, Matrix4f m, float x1, float y1, float z1, float x2, float y2, float z2,
 			float x3, float y3, float z3, float x4, float y4, float z4, int r, int g, int b, int a) {
 		if (a <= 0) return;
-		vc.vertex(m, x1, y1, z1).color(r, g, b, a);
-		vc.vertex(m, x2, y2, z2).color(r, g, b, a);
-		vc.vertex(m, x3, y3, z3).color(r, g, b, a);
-		vc.vertex(m, x4, y4, z4).color(r, g, b, a);
-		vc.vertex(m, x4, y4, z4).color(r, g, b, a);
-		vc.vertex(m, x3, y3, z3).color(r, g, b, a);
-		vc.vertex(m, x2, y2, z2).color(r, g, b, a);
-		vc.vertex(m, x1, y1, z1).color(r, g, b, a);
+		vc.vertex(m, x1, y1, z1).color(r, g, b, a).endVertex();
+		vc.vertex(m, x2, y2, z2).color(r, g, b, a).endVertex();
+		vc.vertex(m, x3, y3, z3).color(r, g, b, a).endVertex();
+		vc.vertex(m, x4, y4, z4).color(r, g, b, a).endVertex();
+		vc.vertex(m, x4, y4, z4).color(r, g, b, a).endVertex();
+		vc.vertex(m, x3, y3, z3).color(r, g, b, a).endVertex();
+		vc.vertex(m, x2, y2, z2).color(r, g, b, a).endVertex();
+		vc.vertex(m, x1, y1, z1).color(r, g, b, a).endVertex();
 	}
 }

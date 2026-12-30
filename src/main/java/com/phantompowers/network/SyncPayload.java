@@ -1,9 +1,9 @@
 package com.phantompowers.network;
 
 import com.phantompowers.PhantomMod;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.FriendlyByteBuf;
+import com.phantompowers.compat.StreamCodec;
+import com.phantompowers.compat.CustomPacketPayload;
 
 /** Server -> client: the player's ghost status, for the HUD. */
 public record SyncPayload(boolean powers, boolean transformed, boolean intangible, boolean possessing, boolean invisible,
@@ -11,13 +11,13 @@ public record SyncPayload(boolean powers, boolean transformed, boolean intangibl
 						  int cutscene, boolean cutsceneToGhost, int level, int cutsceneKind,
 						  boolean holding, int frostCooldown, int hostAbility, int hostId, int suitVariant,
 						  int loadout, boolean dark, boolean darkMode, int acne)
-		implements CustomPayload {
+		implements CustomPacketPayload {
 
-	public static final CustomPayload.Id<SyncPayload> ID = new CustomPayload.Id<>(PhantomMod.id("sync"));
-	public static final PacketCodec<PacketByteBuf, SyncPayload> CODEC =
-			PacketCodec.<PacketByteBuf, SyncPayload>of(SyncPayload::write, SyncPayload::read);
+	public static final CustomPacketPayload.Type<SyncPayload> ID = new CustomPacketPayload.Type<>(PhantomMod.id("sync"));
+	public static final StreamCodec<FriendlyByteBuf, SyncPayload> CODEC =
+			StreamCodec.<FriendlyByteBuf, SyncPayload>ofMember(SyncPayload::write, SyncPayload::read);
 
-	private void write(PacketByteBuf buf) {
+	private void write(FriendlyByteBuf buf) {
 		buf.writeBoolean(powers);
 		buf.writeBoolean(transformed);
 		buf.writeBoolean(intangible);
@@ -45,7 +45,7 @@ public record SyncPayload(boolean powers, boolean transformed, boolean intangibl
 		buf.writeVarInt(acne);
 	}
 
-	private static SyncPayload read(PacketByteBuf buf) {
+	private static SyncPayload read(FriendlyByteBuf buf) {
 		return new SyncPayload(buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
 				buf.readFloat(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
 				buf.readVarInt(), buf.readBoolean(), buf.readVarInt(), buf.readVarInt(),
@@ -54,7 +54,7 @@ public record SyncPayload(boolean powers, boolean transformed, boolean intangibl
 	}
 
 	@Override
-	public Id<? extends CustomPayload> getId() {
+	public Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

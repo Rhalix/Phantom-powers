@@ -1,17 +1,16 @@
 package com.phantompowers.client;
 
 import com.phantompowers.GhostPowers;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.random.Random;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 
 /**
  * Ghost Skills: unlock powers with stat points and pick a loadout of up to six for your HUD.
@@ -27,13 +26,13 @@ public class GhostSkillsScreen extends Screen {
 	private final Screen parent;
 	private int panelW, panelH, left, top;
 	private double scroll;
-	private ButtonWidget darkButton;
+	private Button darkButton;
 	private final List<float[]> wisps = new ArrayList<>();
-	private final Random rand = Random.create();
+	private final RandomSource rand = RandomSource.create();
 	private int ticks;
 
 	public GhostSkillsScreen(Screen parent) {
-		super(Text.literal("Ghost Skills"));
+		super(Component.literal("Ghost Skills"));
 		this.parent = parent;
 	}
 
@@ -45,12 +44,12 @@ public class GhostSkillsScreen extends Screen {
 		top = (height - panelH) / 2;
 		int by = top + panelH - 26;
 		int bw = Math.min(100, (panelW - 24) / 3);
-		addDrawableChild(ButtonWidget.builder(Text.literal("Customize Suit"), b -> client.setScreen(new GhostSuitScreen(this)))
-				.dimensions(left + 8, by, bw, 20).build());
-		darkButton = addDrawableChild(ButtonWidget.builder(Text.literal("Dark Form"), b -> PhantomClient.send(GhostPowers.A_DARK_TOGGLE))
-				.dimensions(left + panelW / 2 - bw / 2, by, bw, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close())
-				.dimensions(left + panelW - 8 - bw, by, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Customize Suit"), b -> minecraft.setScreen(new GhostSuitScreen(this)))
+				.bounds(left + 8, by, bw, 20).build());
+		darkButton = addRenderableWidget(Button.builder(Component.literal("Dark Form"), b -> PhantomClient.send(GhostPowers.A_DARK_TOGGLE))
+				.bounds(left + panelW / 2 - bw / 2, by, bw, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose())
+				.bounds(left + panelW - 8 - bw, by, bw, 20).build());
 		clampScroll();
 	}
 
@@ -67,7 +66,7 @@ public class GhostSkillsScreen extends Screen {
 	}
 
 	private void clampScroll() {
-		scroll = MathHelper.clamp(scroll, 0, maxScroll());
+		scroll = Mth.clamp(scroll, 0, maxScroll());
 	}
 
 	@Override
@@ -80,9 +79,8 @@ public class GhostSkillsScreen extends Screen {
 		wisps.removeIf(w -> (w[1] -= w[2]) < top + 4);
 	}
 
-	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		super.renderBackground(ctx, mouseX, mouseY, delta);
+		public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		super.renderBackground(ctx);
 		boolean dark = ClientGhost.darkMode;
 		int edge = dark ? 0xFF1FE05A : 0xFF33FF77;
 		float t = ticks + delta;
@@ -96,14 +94,14 @@ public class GhostSkillsScreen extends Screen {
 		ctx.fill(left, top, left + panelW, top + 2, edge);
 		for (int x = left + 6; x < left + panelW - 6; x += 9) {
 			int seed = (x * 7919) & 0xFF;
-			float len = 3 + (seed % 7) + 2.5f * MathHelper.sin(t * 0.05f + seed);
+			float len = 3 + (seed % 7) + 2.5f * Mth.sin(t * 0.05f + seed);
 			ctx.fill(x, top + 2, x + 2, top + 2 + (int) len, edge & 0xB0FFFFFF);
 			ctx.fill(x, top + 2 + (int) len, x + 2, top + 3 + (int) len, edge & 0x60FFFFFF);
 		}
 		ctx.fill(left, top + panelH - 1, left + panelW, top + panelH, edge & 0x80FFFFFF);
 		// drifting wisps
 		for (float[] w : wisps) {
-			float wx = w[0] + MathHelper.sin(t * 0.06f + w[4]) * 4;
+			float wx = w[0] + Mth.sin(t * 0.06f + w[4]) * 4;
 			float life = (w[1] - top) / panelH;
 			int a = (int) (110 * life);
 			int s = (int) w[3];
@@ -112,27 +110,28 @@ public class GhostSkillsScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx, mouseX, mouseY, delta);
 		darkButton.visible = ClientGhost.dark;
-		darkButton.setMessage(Text.literal(ClientGhost.darkMode ? "Light Form" : "Dark Form"));
+		darkButton.setMessage(Component.literal(ClientGhost.darkMode ? "Light Form" : "Dark Form"));
 		super.render(ctx, mouseX, mouseY, delta);
-		TextRenderer tr = textRenderer;
+		Font tr = font;
 		float t = ticks + delta;
 		boolean dark = ClientGhost.darkMode;
 		int accent = dark ? 0xFF8CFF4A : 0xFF66FF99;
 
 		// wavering title
 		String title = dark ? "DARK GHOST SKILLS" : "GHOST SKILLS";
-		int tw = tr.getWidth(title);
+		int tw = tr.width(title);
 		int tx = left + (panelW - tw) / 2;
 		for (int i = 0; i < title.length(); i++) {
 			String ch = String.valueOf(title.charAt(i));
-			float oy = MathHelper.sin(t * 0.12f + i * 0.55f) * 1.5f;
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(0, oy, 0);
-			ctx.drawTextWithShadow(tr, ch, tx, top + 8, accent);
-			ctx.getMatrices().pop();
-			tx += tr.getWidth(ch);
+			float oy = Mth.sin(t * 0.12f + i * 0.55f) * 1.5f;
+			ctx.pose().pushPose();
+			ctx.pose().translate(0, oy, 0);
+			ctx.drawString(tr, ch, tx, top + 8, accent);
+			ctx.pose().popPose();
+			tx += tr.width(ch);
 		}
 
 		int lvl = ClientGhost.level;
@@ -145,11 +144,11 @@ public class GhostSkillsScreen extends Screen {
 		// loadout bar
 		int equipped = Integer.bitCount(ClientGhost.loadout);
 		String lt = "LOADOUT " + equipped + "/" + GhostPowers.LOADOUT_MAX;
-		int slotW = Math.min(46, (panelW - 24 - tr.getWidth(lt) - 8) / GhostPowers.LOADOUT_MAX);
-		int lx = left + (panelW - (tr.getWidth(lt) + 8 + slotW * GhostPowers.LOADOUT_MAX)) / 2;
+		int slotW = Math.min(46, (panelW - 24 - tr.width(lt) - 8) / GhostPowers.LOADOUT_MAX);
+		int lx = left + (panelW - (tr.width(lt) + 8 + slotW * GhostPowers.LOADOUT_MAX)) / 2;
 		int ly = top + 36;
-		ctx.drawTextWithShadow(tr, lt, lx, ly + 5, 0xFFB8C8BE);
-		int sx = lx + tr.getWidth(lt) + 8;
+		ctx.drawString(tr, lt, lx, ly + 5, 0xFFB8C8BE);
+		int sx = lx + tr.width(lt) + 8;
 		int[] eq = new int[GhostPowers.LOADOUT_MAX];
 		int n = 0;
 		for (int i = 0; i < GhostPowers.SKILL_COUNT && n < eq.length; i++) if (ClientGhost.equipped(i)) eq[n++] = i;
@@ -165,7 +164,7 @@ public class GhostSkillsScreen extends Screen {
 		int y0 = listTop(), y1 = listBottom();
 		ctx.fill(left + 6, y0 - 4, left + panelW - 6, y0 - 3, accent & 0x40FFFFFF);
 		ctx.enableScissor(left + 2, y0, left + panelW - 2, y1);
-		KeyBinding[] keys = PhantomClient.skillKeys();
+		KeyMapping[] keys = PhantomClient.skillKeys();
 		String hover = null;
 		for (int i = 0; i < GhostPowers.SKILL_COUNT; i++) {
 			int y = y0 + i * ROW_H - (int) scroll;
@@ -197,21 +196,21 @@ public class GhostSkillsScreen extends Screen {
 			boolean bHover = mouseX >= bx && mouseX < bx + bw && mouseY >= byy && mouseY < byy + 18 && mouseY >= y0 && mouseY < y1;
 			ctx.fill(bx, byy, bx + bw, byy + 18, bHover ? 0xFFE0FFE8 : 0xFF0A100C);
 			ctx.fill(bx + 1, byy + 1, bx + bw - 1, byy + 17, bc);
-			ctx.drawCenteredTextWithShadow(tr, label, bx + bw / 2, byy + 5, 0xFFFFFFFF);
+			ctx.drawCenteredString(tr, label, bx + bw / 2, byy + 5, 0xFFFFFFFF);
 
 			// name + key, then a one-line description that's trimmed to fit (full text in the tooltip)
 			int textW = bx - (left + 14) - 6;
 			String name = GhostPowers.NAMES[i] + "  [" + PhantomClient.keyName(keys[i]) + "]";
 			int nameColor = has ? (GhostPowers.darkOnly(i) ? 0xFFFF7FD8 : 0xFF7DFFA8) : 0xFFBBBBBB;
-			ctx.drawTextWithShadow(tr, tr.trimToWidth(name, textW), left + 14, y + 5, nameColor);
+			ctx.drawString(tr, tr.plainSubstrByWidth(name, textW), left + 14, y + 5, nameColor);
 			String desc = GhostPowers.DESCRIPTIONS[i];
 			int descW = (int) (textW / 0.75f);
-			String shown = tr.getWidth(desc) > descW ? tr.trimToWidth(desc, descW - tr.getWidth("...")) + "..." : desc;
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(left + 14, y + 17, 0);
-			ctx.getMatrices().scale(0.75f, 0.75f, 1f);
-			ctx.drawTextWithShadow(tr, shown, 0, 0, 0xFF8FA398);
-			ctx.getMatrices().pop();
+			String shown = tr.width(desc) > descW ? tr.plainSubstrByWidth(desc, descW - tr.width("...")) + "..." : desc;
+			ctx.pose().pushPose();
+			ctx.pose().translate(left + 14, y + 17, 0);
+			ctx.pose().scale(0.75f, 0.75f, 1f);
+			ctx.drawString(tr, shown, 0, 0, 0xFF8FA398);
+			ctx.pose().popPose();
 			if (rowHover && !bHover && !shown.equals(desc)) hover = desc;
 		}
 		ctx.disableScissor();
@@ -223,7 +222,7 @@ public class GhostSkillsScreen extends Screen {
 			ctx.fill(left + panelW - 5, y0, left + panelW - 3, y1, 0x40FFFFFF);
 			ctx.fill(left + panelW - 5, ty, left + panelW - 3, ty + thumb, accent);
 		}
-		if (hover != null) ctx.drawOrderedTooltip(tr, tr.wrapLines(Text.literal(hover), 220), mouseX, mouseY);
+		if (hover != null) ctx.renderTooltip(tr, tr.split(Component.literal(hover), 220), mouseX, mouseY);
 		if (ClientGhost.acne > 0) {
 			int s = ClientGhost.acne / 20;
 			small(ctx, "Ecto acne: your dark side wakes up in " + s / 60 + ":" + String.format("%02d", s % 60), left + panelW / 2f,
@@ -231,23 +230,23 @@ public class GhostSkillsScreen extends Screen {
 		}
 	}
 
-	private void small(DrawContext ctx, String s, float cx, float y, float scale, int color) {
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(cx, y, 0);
-		ctx.getMatrices().scale(scale, scale, 1f);
-		ctx.drawText(textRenderer, s, -textRenderer.getWidth(s) / 2, 0, color, false);
-		ctx.getMatrices().pop();
+	private void small(GuiGraphics ctx, String s, float cx, float y, float scale, int color) {
+		ctx.pose().pushPose();
+		ctx.pose().translate(cx, y, 0);
+		ctx.pose().scale(scale, scale, 1f);
+		ctx.drawString(font, s, -font.width(s) / 2, 0, color, false);
+		ctx.pose().popPose();
 	}
 
 	/** Centered text that shrinks to fit the given width. */
-	private void drawFit(DrawContext ctx, String s, int cx, int y, int maxW, int color, boolean shadow) {
-		int w = textRenderer.getWidth(s);
+	private void drawFit(GuiGraphics ctx, String s, int cx, int y, int maxW, int color, boolean shadow) {
+		int w = font.width(s);
 		float k = w > maxW ? maxW / (float) w : 1f;
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(cx, y, 0);
-		ctx.getMatrices().scale(k, k, 1f);
-		ctx.drawText(textRenderer, s, -w / 2, 0, color, shadow);
-		ctx.getMatrices().pop();
+		ctx.pose().pushPose();
+		ctx.pose().translate(cx, y, 0);
+		ctx.pose().scale(k, k, 1f);
+		ctx.drawString(font, s, -w / 2, 0, color, shadow);
+		ctx.pose().popPose();
 	}
 
 	@Override
@@ -263,25 +262,25 @@ public class GhostSkillsScreen extends Screen {
 		if (GhostPowers.darkOnly(i) && !ClientGhost.dark) return true;
 		if (!ClientGhost.has(i)) PhantomClient.send(GhostPowers.A_UNLOCK + i);
 		else PhantomClient.send(GhostPowers.A_EQUIP + i);
-		client.getSoundManager().play(net.minecraft.client.sound.PositionedSoundInstance.master(
-				net.minecraft.sound.SoundEvents.UI_BUTTON_CLICK, 1.0f));
+		minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+				net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0f));
 		return true;
 	}
 
 	@Override
-	public boolean mouseScrolled(double mx, double my, double h, double v) {
+	public boolean mouseScrolled(double mx, double my, double v) {
 		scroll -= v * ROW_H * 0.75;
 		clampScroll();
 		return true;
 	}
 
 	@Override
-	public void close() {
-		if (client != null) client.setScreen(parent);
+	public void onClose() {
+		if (minecraft != null) minecraft.setScreen(parent);
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 }

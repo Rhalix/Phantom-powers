@@ -1,30 +1,30 @@
 package com.phantompowers.entity;
 
-import net.minecraft.entity.EntityData;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.SpawnReason;
-import net.minecraft.entity.ai.goal.FleeEntityGoal;
-import net.minecraft.entity.ai.goal.LookAroundGoal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.SwimGoal;
-import net.minecraft.entity.ai.goal.WanderAroundFarGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.world.LocalDifficulty;
-import net.minecraft.world.ServerWorldAccess;
-import net.minecraft.world.World;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.world.DifficultyInstance;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.SpawnGroupData;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 
 /**
  * An Amity Park local: the story's characters (your friend Lena, Mr. Pemberton the teacher, Paige and the kids at the
  * dance) and anyone else around town. Each has their own look. They run away from big ghosts and can dance.
  */
-public class TownspersonEntity extends PathAwareEntity {
+public class TownspersonEntity extends PathfinderMob {
 	public static final int LENA = 0, PEMBERTON = 1, PAIGE = 2, MARCUS = 3, TIFFANY = 4, LEON = 5, JASMINE = 6, OWEN = 7;
 	/** Everyday townsfolk (variants 8 to 15): the people out shopping, eating and walking around Amity Park. */
 	public static final int CITIZEN = 8, CITIZENS = 8;
@@ -35,58 +35,58 @@ public class TownspersonEntity extends PathAwareEntity {
 	/** What a townsperson out in town is up to (story characters do nothing on their own). */
 	public static final int IDLE = 0, WALKING = 1, SHOPPING = 2, EATING = 3;
 	private int activity = IDLE, timer, nextBite = 40, stuck;
-	private net.minecraft.util.math.BlockPos spot;
-	private static final TrackedData<Integer> VARIANT = DataTracker.registerData(TownspersonEntity.class, TrackedDataHandlerRegistry.INTEGER);
-	private static final TrackedData<Boolean> DANCING = DataTracker.registerData(TownspersonEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final TrackedData<Boolean> FORMAL_OUTFIT = DataTracker.registerData(TownspersonEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
+	private net.minecraft.core.BlockPos spot;
+	private static final EntityDataAccessor<Integer> VARIANT = SynchedEntityData.defineId(TownspersonEntity.class, EntityDataSerializers.INT);
+	private static final EntityDataAccessor<Boolean> DANCING = SynchedEntityData.defineId(TownspersonEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> FORMAL_OUTFIT = SynchedEntityData.defineId(TownspersonEntity.class, EntityDataSerializers.BOOLEAN);
 
-	public TownspersonEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public TownspersonEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 20.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.5);
+				.add(Attributes.MAX_HEALTH, 20.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.5);
 	}
 
 	@Override
-	protected void initDataTracker(DataTracker.Builder builder) {
-		super.initDataTracker(builder);
-		builder.add(VARIANT, 0);
-		builder.add(DANCING, false);
-		builder.add(FORMAL_OUTFIT, false);
+	protected void defineSynchedData() {
+		super.defineSynchedData();
+		this.entityData.define(VARIANT, 0);
+		this.entityData.define(DANCING, false);
+		this.entityData.define(FORMAL_OUTFIT, false);
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(0, new SwimGoal(this));
-		this.goalSelector.add(1, new FleeEntityGoal<>(this, RageWyvernEntity.class, 14f, 0.6, 0.8));
-		this.goalSelector.add(1, new FleeEntityGoal<>(this, ChefGhoulashEntity.class, 10f, 0.6, 0.8));
-		this.goalSelector.add(5, new WanderAroundFarGoal(this, 0.45) {
+	protected void registerGoals() {
+		this.goalSelector.addGoal(0, new FloatGoal(this));
+		this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, RageWyvernEntity.class, 14f, 0.6, 0.8));
+		this.goalSelector.addGoal(1, new AvoidEntityGoal<>(this, ChefGhoulashEntity.class, 10f, 0.6, 0.8));
+		this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.45) {
 			@Override
-			public boolean canStart() {
-				return activity == IDLE && super.canStart();
+			public boolean canUse() {
+				return activity == IDLE && super.canUse();
 			}
 		});
 		// shoppers browse the shelves near where they are
-		this.goalSelector.add(5, new net.minecraft.entity.ai.goal.WanderAroundGoal(this, 0.35, 50) {
+		this.goalSelector.addGoal(5, new net.minecraft.world.entity.ai.goal.RandomStrollGoal(this, 0.35, 50) {
 			@Override
-			public boolean canStart() {
-				return activity == SHOPPING && !hasVehicle() && super.canStart();
+			public boolean canUse() {
+				return activity == SHOPPING && !isPassenger() && super.canUse();
 			}
 		});
-		this.goalSelector.add(5, new Stroll());
-		this.goalSelector.add(6, new LookAtEntityGoal(this, PlayerEntity.class, 8f));
-		this.goalSelector.add(7, new LookAroundGoal(this));
+		this.goalSelector.addGoal(5, new Stroll());
+		this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8f));
+		this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 	}
 
 	public int variant() {
-		return Math.floorMod(dataTracker.get(VARIANT), SKINS.length);
+		return Math.floorMod(entityData.get(VARIANT), SKINS.length);
 	}
 
 	public void setVariant(int v) {
-		dataTracker.set(VARIANT, Math.floorMod(v, SKINS.length));
+		entityData.set(VARIANT, Math.floorMod(v, SKINS.length));
 	}
 
 	public boolean isFemale() {
@@ -95,33 +95,33 @@ public class TownspersonEntity extends PathAwareEntity {
 	}
 
 	public boolean dancing() {
-		return dataTracker.get(DANCING);
+		return entityData.get(DANCING);
 	}
 
 	public void setDancing(boolean d) {
-		dataTracker.set(DANCING, d);
+		entityData.set(DANCING, d);
 		com.phantompowers.DanceWardrobeState.mark(this, d);
 	}
 
 	/** Dressed up for the dance (Sam and Paulina get their dance outfits). */
 	public boolean isFormalOutfit() {
-		return dataTracker.get(FORMAL_OUTFIT);
+		return entityData.get(FORMAL_OUTFIT);
 	}
 
 	public void setFormalOutfit(boolean formal) {
-		dataTracker.set(FORMAL_OUTFIT, formal);
+		entityData.set(FORMAL_OUTFIT, formal);
 	}
 
 	@Override
-	public EntityData initialize(ServerWorldAccess world, LocalDifficulty difficulty, SpawnReason reason, EntityData data) {
+	public SpawnGroupData finalizeSpawn(ServerLevelAccessor world, DifficultyInstance difficulty, MobSpawnType reason, @javax.annotation.Nullable SpawnGroupData data, @javax.annotation.Nullable net.minecraft.nbt.CompoundTag tag) {
 		int pick = random.nextInt(CITIZENS + 2);
 		setVariant(pick == CITIZENS ? MARCUS : pick == CITIZENS + 1 ? JASMINE : CITIZEN + pick);
-		return super.initialize(world, difficulty, reason, data);
+		return super.finalizeSpawn(world, difficulty, reason, data, null);
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putInt("Variant", variant());
 		nbt.putBoolean("Dancing", dancing());
 		nbt.putBoolean("FormalDanceOutfit", isFormalOutfit());
@@ -133,16 +133,16 @@ public class TownspersonEntity extends PathAwareEntity {
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
 		setVariant(nbt.getInt("Variant"));
 		setDancing(nbt.getBoolean("Dancing"));
 		setFormalOutfit(nbt.getBoolean("FormalDanceOutfit") | dancing());
 		if (nbt.contains("Activity")) {
 			activity = nbt.getInt("Activity");
 			timer = nbt.getInt("ActivityTimer");
-			spot = nbt.contains("ActivitySpot") ? net.minecraft.util.math.BlockPos.fromLong(nbt.getLong("ActivitySpot")) : getBlockPos();
-			if (activity == SHOPPING) setPositionTarget(spot, 5);
+			spot = nbt.contains("ActivitySpot") ? net.minecraft.core.BlockPos.of(nbt.getLong("ActivitySpot")) : blockPosition();
+			if (activity == SHOPPING) restrictTo(spot, 5);
 		}
 	}
 
@@ -153,12 +153,12 @@ public class TownspersonEntity extends PathAwareEntity {
 	private static final String[] FOOD = {"cooked_beef", "bread", "baked_potato", "cooked_chicken", "cookie", "apple", "pumpkin_pie", "melon_slice", "cooked_salmon", "mushroom_stew"};
 	private static final String[] GOODS = {"bread", "apple", "carrot", "potato", "cookie", "book", "sugar", "milk_bucket", "melon_slice", "paper", "glow_berries", "honey_bottle"};
 
-	private static net.minecraft.item.ItemStack item(String name) {
-		return new net.minecraft.item.ItemStack(net.minecraft.registry.Registries.ITEM.get(net.minecraft.util.Identifier.ofVanilla(name)));
+	private static net.minecraft.world.item.ItemStack item(String name) {
+		return new net.minecraft.world.item.ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(new net.minecraft.resources.ResourceLocation(name)));
 	}
 
 	/** Send this townsperson off to do something: walk around town, shop near {@code at}, or eat at the seat at {@code at}. */
-	public void startActivity(int what, net.minecraft.util.math.BlockPos at) {
+	public void startActivity(int what, net.minecraft.core.BlockPos at) {
 		activity = what;
 		spot = at;
 		stuck = 0;
@@ -167,69 +167,69 @@ public class TownspersonEntity extends PathAwareEntity {
 			case SHOPPING -> 900 + random.nextInt(1800);
 			default -> 0;
 		};
-		if (what == SHOPPING) setPositionTarget(at, 5);
-		else clearPositionTarget();
-		setStackInHand(net.minecraft.util.Hand.MAIN_HAND, switch (what) {
+		if (what == SHOPPING) restrictTo(at, 5);
+		else clearRestriction();
+		setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, switch (what) {
 			case EATING -> item(FOOD[random.nextInt(FOOD.length)]);
 			case SHOPPING -> item(GOODS[random.nextInt(GOODS.length)]);
-			default -> net.minecraft.item.ItemStack.EMPTY;
+			default -> net.minecraft.world.item.ItemStack.EMPTY;
 		});
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (getWorld().isClient || activity == IDLE || !(getWorld() instanceof net.minecraft.server.world.ServerWorld sw)) return;
-		if (com.phantompowers.GhostFlags.HOSTS.contains(getUuid())) return;   // someone is overshadowing them
+		if (level().isClientSide || activity == IDLE || !(level() instanceof net.minecraft.server.level.ServerLevel sw)) return;
+		if (com.phantompowers.GhostFlags.HOSTS.contains(getUUID())) return;   // someone is overshadowing them
 		if (timer > 0 && --timer == 0) {
 			// done here: back out onto the street
 			stopRiding();
-			startActivity(WALKING, getBlockPos());
+			startActivity(WALKING, blockPosition());
 			return;
 		}
 		if (activity == EATING) {
-			if (!hasVehicle()) {
-				if (spot == null) { startActivity(WALKING, getBlockPos()); return; }
-				if (squaredDistanceTo(spot.toCenterPos()) < 2.6) {
-					if (!com.phantompowers.FurnitureBlock.sit(sw, spot, this)) startActivity(WALKING, getBlockPos());
-				} else if (getNavigation().isIdle()) {
-					getNavigation().startMovingTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, 0.4);
-					if (++stuck > 12) startActivity(WALKING, getBlockPos());
+			if (!isPassenger()) {
+				if (spot == null) { startActivity(WALKING, blockPosition()); return; }
+				if (distanceToSqr(spot.getCenter()) < 2.6) {
+					if (!com.phantompowers.FurnitureBlock.sit(sw, spot, this)) startActivity(WALKING, blockPosition());
+				} else if (getNavigation().isDone()) {
+					getNavigation().moveTo(spot.getX() + 0.5, spot.getY(), spot.getZ() + 0.5, 0.4);
+					if (++stuck > 12) startActivity(WALKING, blockPosition());
 				}
 				return;
 			}
 			if (--nextBite <= 0) {
 				nextBite = 50 + random.nextInt(90);
-				net.minecraft.item.ItemStack food = getMainHandStack();
+				net.minecraft.world.item.ItemStack food = getMainHandItem();
 				if (food.isEmpty()) return;
-				swingHand(net.minecraft.util.Hand.MAIN_HAND);
-				playSound(net.minecraft.sound.SoundEvents.ENTITY_GENERIC_EAT, 0.4f, 0.9f + random.nextFloat() * 0.2f);
-				net.minecraft.util.math.Vec3d mouth = getEyePos().add(getRotationVector().multiply(0.3)).add(0, -0.15, 0);
-				sw.spawnParticles(new net.minecraft.particle.ItemStackParticleEffect(net.minecraft.particle.ParticleTypes.ITEM, food),
+				swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+				playSound(net.minecraft.sounds.SoundEvents.GENERIC_EAT, 0.4f, 0.9f + random.nextFloat() * 0.2f);
+				net.minecraft.world.phys.Vec3 mouth = getEyePosition().add(getLookAngle().scale(0.3)).add(0, -0.15, 0);
+				sw.sendParticles(new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM, food),
 						mouth.x, mouth.y, mouth.z, 5, 0.08, 0.05, 0.08, 0.04);
 			}
 		} else if (activity == SHOPPING) {
-			if (random.nextInt(160) == 0) swingHand(net.minecraft.util.Hand.MAIN_HAND);   // taking something off the shelf
+			if (random.nextInt(160) == 0) swing(net.minecraft.world.InteractionHand.MAIN_HAND);   // taking something off the shelf
 		}
 	}
 
 	/** Walkers stroll along the pavements and paths from one spot to another, stopping now and then. */
-	private final class Stroll extends net.minecraft.entity.ai.goal.Goal {
+	private final class Stroll extends net.minecraft.world.entity.ai.goal.Goal {
 		Stroll() {
-			setControls(java.util.EnumSet.of(Control.MOVE));
+			setFlags(java.util.EnumSet.of(Flag.MOVE));
 		}
 
 		@Override
-		public boolean canStart() {
-			if (activity != WALKING || hasVehicle() || random.nextInt(30) != 0) return false;
-			net.minecraft.util.math.BlockPos to = pickPath();
+		public boolean canUse() {
+			if (activity != WALKING || isPassenger() || random.nextInt(30) != 0) return false;
+			net.minecraft.core.BlockPos to = pickPath();
 			if (to == null) return false;
-			return getNavigation().startMovingTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5, 0.4);
+			return getNavigation().moveTo(to.getX() + 0.5, to.getY(), to.getZ() + 0.5, 0.4);
 		}
 
 		@Override
-		public boolean shouldContinue() {
-			return activity == WALKING && !hasVehicle() && !getNavigation().isIdle();
+		public boolean canContinueToUse() {
+			return activity == WALKING && !isPassenger() && !getNavigation().isDone();
 		}
 
 		@Override
@@ -237,17 +237,17 @@ public class TownspersonEntity extends PathAwareEntity {
 			getNavigation().stop();
 		}
 
-		private net.minecraft.util.math.BlockPos pickPath() {
-			World w = getWorld();
+		private net.minecraft.core.BlockPos pickPath() {
+			Level w = level();
 			for (int i = 0; i < 16; i++) {
 				int dx = random.nextInt(41) - 20, dz = random.nextInt(41) - 20;
 				if (dx * dx + dz * dz < 36) continue;
 				for (int dy : new int[]{0, 1, -1}) {
-					net.minecraft.util.math.BlockPos q = getBlockPos().add(dx, dy, dz);
-					if (!w.isChunkLoaded(q)) break;
-					net.minecraft.block.BlockState floor = w.getBlockState(q.down());
-					if ((floor.isOf(net.minecraft.block.Blocks.SMOOTH_STONE) || floor.isOf(net.minecraft.block.Blocks.GRAVEL))
-							&& w.getBlockState(q).getCollisionShape(w, q).isEmpty() && w.getBlockState(q.up()).isAir()) return q;
+					net.minecraft.core.BlockPos q = blockPosition().offset(dx, dy, dz);
+					if (!w.hasChunkAt(q)) break;
+					net.minecraft.world.level.block.state.BlockState floor = w.getBlockState(q.below());
+					if ((floor.is(net.minecraft.world.level.block.Blocks.SMOOTH_STONE) || floor.is(net.minecraft.world.level.block.Blocks.GRAVEL))
+							&& w.getBlockState(q).getCollisionShape(w, q).isEmpty() && w.getBlockState(q.above()).isAir()) return q;
 				}
 			}
 			return null;

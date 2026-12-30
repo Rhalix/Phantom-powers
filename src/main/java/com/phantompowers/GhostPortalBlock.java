@@ -1,73 +1,67 @@
 package com.phantompowers;
 
-import com.mojang.serialization.MapCodec;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ShapeContext;
-import net.minecraft.entity.Entity;
-import net.minecraft.particle.DustParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.state.StateManager;
-import net.minecraft.state.property.EnumProperty;
-import net.minecraft.state.property.Properties;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
-import net.minecraft.world.BlockView;
-import net.minecraft.world.World;
-import net.minecraft.world.WorldAccess;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3f;
 
 public class GhostPortalBlock extends Block {
-	public static final MapCodec<GhostPortalBlock> CODEC = createCodec(GhostPortalBlock::new);
-	public static final EnumProperty<Direction.Axis> AXIS = Properties.HORIZONTAL_AXIS;
+	public static final EnumProperty<Direction.Axis> AXIS = BlockStateProperties.HORIZONTAL_AXIS;
 
-	private static final VoxelShape X_SHAPE = Block.createCuboidShape(0, 0, 6, 16, 16, 10);
-	private static final VoxelShape Z_SHAPE = Block.createCuboidShape(6, 0, 0, 10, 16, 16);
-	private static final DustParticleEffect GREEN = new DustParticleEffect(new Vector3f(0.2f, 1.0f, 0.35f), 1.0f);
+	private static final VoxelShape X_SHAPE = Block.box(0, 0, 6, 16, 16, 10);
+	private static final VoxelShape Z_SHAPE = Block.box(6, 0, 0, 10, 16, 16);
+	private static final DustParticleOptions GREEN = new DustParticleOptions(new Vector3f(0.2f, 1.0f, 0.35f), 1.0f);
 
-	public GhostPortalBlock(Settings settings) {
+	public GhostPortalBlock(Properties settings) {
 		super(settings);
-		setDefaultState(getStateManager().getDefaultState().with(AXIS, Direction.Axis.X));
+		registerDefaultState(getStateDefinition().any().setValue(AXIS, Direction.Axis.X));
 	}
 
-	@Override
-	protected MapCodec<? extends Block> getCodec() {
-		return CODEC;
-	}
 
 	@Override
-	protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
 		builder.add(AXIS);
 	}
 
 	@Override
-	protected VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-		return state.get(AXIS) == Direction.Axis.Z ? Z_SHAPE : X_SHAPE;
+	public VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+		return state.getValue(AXIS) == Direction.Axis.Z ? Z_SHAPE : X_SHAPE;
 	}
 
 	@Override
-	protected VoxelShape getCollisionShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
-		return VoxelShapes.empty();
+	public VoxelShape getCollisionShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
+		return Shapes.empty();
 	}
 
 	/** A frame block (or a bit of the portal) next to it went missing: check again next tick, then shut down. */
 	@Override
-	protected BlockState getStateForNeighborUpdate(BlockState state, Direction direction, BlockState neighborState, WorldAccess world, BlockPos pos, BlockPos neighborPos) {
-		if (!world.isClient() && inPlane(state, direction) && !holds(neighborState)) world.scheduleBlockTick(pos, this, 2);
+	public BlockState updateShape(BlockState state, Direction direction, BlockState neighborState, LevelAccessor world, BlockPos pos, BlockPos neighborPos) {
+		if (!world.isClientSide() && inPlane(state, direction) && !holds(neighborState)) world.scheduleTick(pos, this, 2);
 		return state;
 	}
 
 	@Override
-	protected void scheduledTick(BlockState state, ServerWorld world, BlockPos pos, Random random) {
+	public void tick(BlockState state, ServerLevel world, BlockPos pos, RandomSource random) {
 		for (Direction d : Direction.values()) {
-			if (inPlane(state, d) && !holds(world.getBlockState(pos.offset(d)))) {
+			if (inPlane(state, d) && !holds(world.getBlockState(pos.relative(d)))) {
 				PortalLogic.shutDown(world, pos);
 				return;
 			}
@@ -76,33 +70,33 @@ public class GhostPortalBlock extends Block {
 
 	private static boolean inPlane(BlockState state, Direction d) {
 		if (d.getAxis() == Direction.Axis.Y) return true;
-		return d.getAxis() == state.get(AXIS);
+		return d.getAxis() == state.getValue(AXIS);
 	}
 
 	private static boolean holds(BlockState s) {
-		return s.getBlock() instanceof GhostPortalBlock || s.isOf(ModBlocks.PORTAL_FRAME) || s.isOf(ModBlocks.HAZARD_PLATING);
+		return s.getBlock() instanceof GhostPortalBlock || s.is(ModBlocks.PORTAL_FRAME) || s.is(ModBlocks.HAZARD_PLATING);
 	}
 
 	@Override
-	protected void onEntityCollision(BlockState state, World world, BlockPos pos, Entity entity) {
-		if (!world.isClient && entity instanceof ServerPlayerEntity player) {
+	public void entityInside(BlockState state, Level world, BlockPos pos, Entity entity) {
+		if (!world.isClientSide && entity instanceof ServerPlayer player) {
 			PortalLogic.requestTravel(player, pos);
 		}
 	}
 
-	private static final DustParticleEffect GREEN_BIG = new DustParticleEffect(new Vector3f(0.35f, 1.0f, 0.5f), 1.6f);
-	private static final DustParticleEffect GREEN_SMALL = new DustParticleEffect(new Vector3f(0.6f, 1.0f, 0.7f), 0.6f);
-	private static final DustParticleEffect DARK = new DustParticleEffect(new Vector3f(0.05f, 0.45f, 0.15f), 1.2f);
+	private static final DustParticleOptions GREEN_BIG = new DustParticleOptions(new Vector3f(0.35f, 1.0f, 0.5f), 1.6f);
+	private static final DustParticleOptions GREEN_SMALL = new DustParticleOptions(new Vector3f(0.6f, 1.0f, 0.7f), 0.6f);
+	private static final DustParticleOptions DARK = new DustParticleOptions(new Vector3f(0.05f, 0.45f, 0.15f), 1.2f);
 
 	/**
 	 * A churning vortex of ecto energy: swirling motes that spiral across the surface, wisps drifting out of
 	 * the portal, crackling sparks, rising soul flames and the low hum of the Ghost Zone.
 	 */
 	@Override
-	public void randomDisplayTick(BlockState state, World world, BlockPos pos, Random random) {
-		boolean xAxis = state.get(AXIS) == Direction.Axis.X;
+	public void animateTick(BlockState state, Level world, BlockPos pos, RandomSource random) {
+		boolean xAxis = state.getValue(AXIS) == Direction.Axis.X;
 		double cx = pos.getX() + 0.5, cy = pos.getY() + 0.5, cz = pos.getZ() + 0.5;
-		long t = world.getTime();
+		long t = world.getGameTime();
 		PortalSwirls.reportGhostPortal(world, pos, state, xAxis);
 		// Swirl: motes circling in the portal plane
 		for (int i = 0; i < 3; i++) {
@@ -140,7 +134,7 @@ public class GhostPortalBlock extends Block {
 			world.addParticle(ParticleTypes.GLOW, cx + (random.nextDouble() - 0.5), cy + (random.nextDouble() - 0.5), cz + (random.nextDouble() - 0.5), 0, 0.02, 0);
 		}
 		if ((t + pos.hashCode()) % 80 == 0 && random.nextInt(4) == 0) {
-			world.playSound(cx, cy, cz, SoundEvents.BLOCK_PORTAL_AMBIENT, SoundCategory.BLOCKS, 0.25f, 0.5f + random.nextFloat() * 0.2f, false);
+			world.playLocalSound(cx, cy, cz, SoundEvents.PORTAL_AMBIENT, SoundSource.BLOCKS, 0.25f, 0.5f + random.nextFloat() * 0.2f, false);
 		}
 	}
 }

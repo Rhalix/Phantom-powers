@@ -3,56 +3,56 @@ package com.phantompowers.world;
 import com.mojang.serialization.Codec;
 import com.phantompowers.ModBlocks;
 import com.phantompowers.PhantomMod;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.LanternBlock;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.StructureWorldAccess;
-import net.minecraft.world.gen.feature.DefaultFeatureConfig;
-import net.minecraft.world.gen.feature.Feature;
-import net.minecraft.world.gen.feature.util.FeatureContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /** Decorations for the Ghost Zone biomes: ice spires, dead shadow trees, crystal clusters and haunted ruins. */
 public final class GhostZoneFeatures {
 	private GhostZoneFeatures() {}
 
 	public static void init() {
-		Registry.register(Registries.FEATURE, PhantomMod.id("ice_spire"), new IceSpire(DefaultFeatureConfig.CODEC));
-		Registry.register(Registries.FEATURE, PhantomMod.id("shadow_tree"), new ShadowTree(DefaultFeatureConfig.CODEC));
-		Registry.register(Registries.FEATURE, PhantomMod.id("crystal_cluster"), new CrystalCluster(DefaultFeatureConfig.CODEC));
-		Registry.register(Registries.FEATURE, PhantomMod.id("ghost_ruin"), new GhostRuin(DefaultFeatureConfig.CODEC));
-		Registry.register(Registries.FEATURE, PhantomMod.id("ecto_bloom"), new EctoBloom(DefaultFeatureConfig.CODEC));
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, PhantomMod.id("ice_spire"), new IceSpire(NoneFeatureConfiguration.CODEC));
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, PhantomMod.id("shadow_tree"), new ShadowTree(NoneFeatureConfiguration.CODEC));
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, PhantomMod.id("crystal_cluster"), new CrystalCluster(NoneFeatureConfiguration.CODEC));
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, PhantomMod.id("ghost_ruin"), new GhostRuin(NoneFeatureConfiguration.CODEC));
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, PhantomMod.id("ecto_bloom"), new EctoBloom(NoneFeatureConfiguration.CODEC));
 	}
 
-	private static final int FLAGS = Block.NOTIFY_LISTENERS;
+	private static final int FLAGS = Block.UPDATE_CLIENTS;
 
 	/** Find solid ground at or just below the origin (the heightmap puts us on top of the highest island). */
-	static BlockPos ground(StructureWorldAccess w, BlockPos origin) {
+	static BlockPos ground(WorldGenLevel w, BlockPos origin) {
 		BlockPos p = origin;
-		for (int i = 0; i < 6 && w.isAir(p.down()); i++) p = p.down();
-		return w.isAir(p.down()) ? null : p;
+		for (int i = 0; i < 6 && w.isEmptyBlock(p.below()); i++) p = p.below();
+		return w.isEmptyBlock(p.below()) ? null : p;
 	}
 
-	static void set(StructureWorldAccess w, BlockPos p, BlockState s) {
-		if (w.isAir(p) || w.getBlockState(p).isReplaceable()) w.setBlockState(p, s, FLAGS);
+	static void set(WorldGenLevel w, BlockPos p, BlockState s) {
+		if (w.isEmptyBlock(p) || w.getBlockState(p).canBeReplaced()) w.setBlock(p, s, FLAGS);
 	}
 
 	/** Frostbite Tundra: a jagged cone of packed and blue ice with glowing frost veins. */
-	static class IceSpire extends Feature<DefaultFeatureConfig> {
-		IceSpire(Codec<DefaultFeatureConfig> c) {
+	static class IceSpire extends Feature<NoneFeatureConfiguration> {
+		IceSpire(Codec<NoneFeatureConfiguration> c) {
 			super(c);
 		}
 
 		@Override
-		public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
-			StructureWorldAccess w = ctx.getWorld();
-			Random r = ctx.getRandom();
-			BlockPos base = ground(w, ctx.getOrigin());
+		public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+			WorldGenLevel w = ctx.level();
+			RandomSource r = ctx.random();
+			BlockPos base = ground(w, ctx.origin());
 			if (base == null) return false;
 			int h = 6 + r.nextInt(10);
 			double rad = 1.6 + r.nextDouble() * 1.6;
@@ -65,170 +65,170 @@ public final class GhostZoneFeatures {
 				for (int dx = -ri; dx <= ri; dx++) for (int dz = -ri; dz <= ri; dz++) {
 					double d = Math.sqrt(dx * dx + dz * dz);
 					if (d > rr + (r.nextDouble() - 0.5) * 0.5) continue;
-					BlockState s = d < rr * 0.35 ? Blocks.BLUE_ICE.getDefaultState()
-							: r.nextInt(9) == 0 ? ModBlocks.FROST_ECTO.getDefaultState() : Blocks.PACKED_ICE.getDefaultState();
-					set(w, base.add(cx + dx, y, cz + dz), s);
+					BlockState s = d < rr * 0.35 ? Blocks.BLUE_ICE.defaultBlockState()
+							: r.nextInt(9) == 0 ? ModBlocks.FROST_ECTO.defaultBlockState() : Blocks.PACKED_ICE.defaultBlockState();
+					set(w, base.offset(cx + dx, y, cz + dz), s);
 				}
 			}
 			// snow drifting around the foot
 			for (int i = 0; i < 10; i++) {
-				BlockPos p = base.add(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
-				if (w.isAir(p) && !w.isAir(p.down())) w.setBlockState(p, Blocks.SNOW.getDefaultState(), FLAGS);
+				BlockPos p = base.offset(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
+				if (w.isEmptyBlock(p) && !w.isEmptyBlock(p.below())) w.setBlock(p, Blocks.SNOW.defaultBlockState(), FLAGS);
 			}
 			return true;
 		}
 	}
 
 	/** Shadow Thicket: a crooked dead tree with clawing branches, cobwebs and a hanging soul lantern. */
-	static class ShadowTree extends Feature<DefaultFeatureConfig> {
-		ShadowTree(Codec<DefaultFeatureConfig> c) {
+	static class ShadowTree extends Feature<NoneFeatureConfiguration> {
+		ShadowTree(Codec<NoneFeatureConfiguration> c) {
 			super(c);
 		}
 
 		@Override
-		public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
-			StructureWorldAccess w = ctx.getWorld();
-			Random r = ctx.getRandom();
-			BlockPos base = ground(w, ctx.getOrigin());
+		public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+			WorldGenLevel w = ctx.level();
+			RandomSource r = ctx.random();
+			BlockPos base = ground(w, ctx.origin());
 			if (base == null) return false;
-			BlockState log = (r.nextBoolean() ? Blocks.DARK_OAK_LOG : Blocks.STRIPPED_DARK_OAK_LOG).getDefaultState();
-			BlockState wood = Blocks.DARK_OAK_WOOD.getDefaultState();
+			BlockState log = (r.nextBoolean() ? Blocks.DARK_OAK_LOG : Blocks.STRIPPED_DARK_OAK_LOG).defaultBlockState();
+			BlockState wood = Blocks.DARK_OAK_WOOD.defaultBlockState();
 			int h = 5 + r.nextInt(5);
 			BlockPos p = base;
 			for (int y = 0; y < h; y++) {
 				set(w, p, log);
 				if (y > 1 && r.nextInt(3) == 0) {
-					Direction d = Direction.Type.HORIZONTAL.random(r);
-					p = p.offset(d);
+					Direction d = Direction.Plane.HORIZONTAL.getRandomDirection(r);
+					p = p.relative(d);
 					set(w, p, wood);
 				}
-				p = p.up();
+				p = p.above();
 			}
 			// branches clawing outward and up
 			int branches = 2 + r.nextInt(3);
 			for (int b = 0; b < branches; b++) {
-				Direction d = Direction.Type.HORIZONTAL.random(r);
-				BlockPos q = p.down(r.nextInt(3) + 1);
+				Direction d = Direction.Plane.HORIZONTAL.getRandomDirection(r);
+				BlockPos q = p.below(r.nextInt(3) + 1);
 				int len = 2 + r.nextInt(3);
 				for (int i = 0; i < len; i++) {
-					q = q.offset(d);
-					if (r.nextInt(2) == 0) q = q.up();
+					q = q.relative(d);
+					if (r.nextInt(2) == 0) q = q.above();
 					set(w, q, wood);
 				}
-				if (r.nextInt(2) == 0) set(w, q.offset(d), Blocks.COBWEB.getDefaultState());
-				else if (w.isAir(q.down())) w.setBlockState(q.down(), Blocks.SOUL_LANTERN.getDefaultState().with(LanternBlock.HANGING, true), FLAGS);
+				if (r.nextInt(2) == 0) set(w, q.relative(d), Blocks.COBWEB.defaultBlockState());
+				else if (w.isEmptyBlock(q.below())) w.setBlock(q.below(), Blocks.SOUL_LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true), FLAGS);
 			}
 			for (int i = 0; i < 6; i++) {
-				BlockPos g = base.add(r.nextInt(5) - 2, 0, r.nextInt(5) - 2);
-				if (w.isAir(g) && !w.isAir(g.down()) && r.nextInt(3) == 0) w.setBlockState(g, Blocks.DEAD_BUSH.getDefaultState(), FLAGS);
+				BlockPos g = base.offset(r.nextInt(5) - 2, 0, r.nextInt(5) - 2);
+				if (w.isEmptyBlock(g) && !w.isEmptyBlock(g.below()) && r.nextInt(3) == 0) w.setBlock(g, Blocks.DEAD_BUSH.defaultBlockState(), FLAGS);
 			}
 			return true;
 		}
 	}
 
 	/** Crystal Spires: tall leaning shards of glowing spectral crystal and amethyst. */
-	static class CrystalCluster extends Feature<DefaultFeatureConfig> {
-		CrystalCluster(Codec<DefaultFeatureConfig> c) {
+	static class CrystalCluster extends Feature<NoneFeatureConfiguration> {
+		CrystalCluster(Codec<NoneFeatureConfiguration> c) {
 			super(c);
 		}
 
 		@Override
-		public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
-			StructureWorldAccess w = ctx.getWorld();
-			Random r = ctx.getRandom();
-			BlockPos base = ground(w, ctx.getOrigin());
+		public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+			WorldGenLevel w = ctx.level();
+			RandomSource r = ctx.random();
+			BlockPos base = ground(w, ctx.origin());
 			if (base == null) return false;
 			int shards = 3 + r.nextInt(4);
 			for (int s = 0; s < shards; s++) {
 				double ax = (r.nextDouble() - 0.5) * 0.9, az = (r.nextDouble() - 0.5) * 0.9;
 				int len = 4 + r.nextInt(s == 0 ? 12 : 7);
 				double thick = s == 0 ? 1.6 : 0.9;
-				BlockPos start = base.add(r.nextInt(3) - 1, -1, r.nextInt(3) - 1);
+				BlockPos start = base.offset(r.nextInt(3) - 1, -1, r.nextInt(3) - 1);
 				for (int i = 0; i < len; i++) {
 					double k = 1 - i / (double) len;
 					double rr = thick * k + 0.2;
 					int ri = (int) Math.ceil(rr);
 					for (int dx = -ri; dx <= ri; dx++) for (int dz = -ri; dz <= ri; dz++) {
 						if (dx * dx + dz * dz > rr * rr + 0.3) continue;
-						BlockPos q = start.add((int) Math.round(ax * i) + dx, i, (int) Math.round(az * i) + dz);
-						set(w, q, (i + dx + dz) % 3 == 0 ? Blocks.AMETHYST_BLOCK.getDefaultState() : ModBlocks.SPECTRAL_CRYSTAL.getDefaultState());
+						BlockPos q = start.offset((int) Math.round(ax * i) + dx, i, (int) Math.round(az * i) + dz);
+						set(w, q, (i + dx + dz) % 3 == 0 ? Blocks.AMETHYST_BLOCK.defaultBlockState() : ModBlocks.SPECTRAL_CRYSTAL.defaultBlockState());
 					}
 				}
 			}
 			for (int i = 0; i < 5; i++) {
-				BlockPos g = base.add(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
-				if (w.isAir(g) && !w.isAir(g.down())) w.setBlockState(g, Blocks.AMETHYST_CLUSTER.getDefaultState(), FLAGS);
+				BlockPos g = base.offset(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
+				if (w.isEmptyBlock(g) && !w.isEmptyBlock(g.below())) w.setBlock(g, Blocks.AMETHYST_CLUSTER.defaultBlockState(), FLAGS);
 			}
 			return true;
 		}
 	}
 
 	/** Wailing Wastes: broken haunted pillars, crooked gravestones and soul fire. */
-	static class GhostRuin extends Feature<DefaultFeatureConfig> {
-		GhostRuin(Codec<DefaultFeatureConfig> c) {
+	static class GhostRuin extends Feature<NoneFeatureConfiguration> {
+		GhostRuin(Codec<NoneFeatureConfiguration> c) {
 			super(c);
 		}
 
 		@Override
-		public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
-			StructureWorldAccess w = ctx.getWorld();
-			Random r = ctx.getRandom();
-			BlockPos base = ground(w, ctx.getOrigin());
+		public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+			WorldGenLevel w = ctx.level();
+			RandomSource r = ctx.random();
+			BlockPos base = ground(w, ctx.origin());
 			if (base == null) return false;
-			BlockState[] bricks = {Blocks.STONE_BRICKS.getDefaultState(), Blocks.CRACKED_STONE_BRICKS.getDefaultState(),
-					Blocks.MOSSY_STONE_BRICKS.getDefaultState(), Blocks.CHISELED_STONE_BRICKS.getDefaultState()};
+			BlockState[] bricks = {Blocks.STONE_BRICKS.defaultBlockState(), Blocks.CRACKED_STONE_BRICKS.defaultBlockState(),
+					Blocks.MOSSY_STONE_BRICKS.defaultBlockState(), Blocks.CHISELED_STONE_BRICKS.defaultBlockState()};
 			if (r.nextBoolean()) {
 				int pillars = 1 + r.nextInt(3);
 				for (int i = 0; i < pillars; i++) {
-					BlockPos p = base.add(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
-					p = ground(w, p.up(2));
+					BlockPos p = base.offset(r.nextInt(7) - 3, 0, r.nextInt(7) - 3);
+					p = ground(w, p.above(2));
 					if (p == null) continue;
 					int h = 2 + r.nextInt(5);
-					for (int y = 0; y < h; y++) set(w, p.up(y), bricks[r.nextInt(bricks.length)]);
-					if (r.nextInt(2) == 0) set(w, p.up(h), Blocks.SOUL_LANTERN.getDefaultState());
+					for (int y = 0; y < h; y++) set(w, p.above(y), bricks[r.nextInt(bricks.length)]);
+					if (r.nextInt(2) == 0) set(w, p.above(h), Blocks.SOUL_LANTERN.defaultBlockState());
 				}
 			} else {
 				int graves = 2 + r.nextInt(4);
 				for (int i = 0; i < graves; i++) {
-					BlockPos p = ground(w, base.add(r.nextInt(9) - 4, 2, r.nextInt(9) - 4));
+					BlockPos p = ground(w, base.offset(r.nextInt(9) - 4, 2, r.nextInt(9) - 4));
 					if (p == null) continue;
-					set(w, p, Blocks.COBBLESTONE_WALL.getDefaultState());
-					set(w, p.up(), Blocks.STONE_BRICK_SLAB.getDefaultState());
-					if (r.nextInt(3) == 0 && w.getBlockState(p.down()).isOf(Blocks.SOUL_SOIL)) {
-						BlockPos f = p.add(1, 0, 0);
-						if (w.isAir(f)) w.setBlockState(f, Blocks.SOUL_FIRE.getDefaultState(), FLAGS);
+					set(w, p, Blocks.COBBLESTONE_WALL.defaultBlockState());
+					set(w, p.above(), Blocks.STONE_BRICK_SLAB.defaultBlockState());
+					if (r.nextInt(3) == 0 && w.getBlockState(p.below()).is(Blocks.SOUL_SOIL)) {
+						BlockPos f = p.offset(1, 0, 0);
+						if (w.isEmptyBlock(f)) w.setBlock(f, Blocks.SOUL_FIRE.defaultBlockState(), FLAGS);
 					}
 				}
 			}
 			for (int i = 0; i < 4; i++) {
-				BlockPos g = ground(w, base.add(r.nextInt(9) - 4, 2, r.nextInt(9) - 4));
-				if (g != null && r.nextInt(2) == 0) set(w, g, Blocks.BONE_BLOCK.getDefaultState());
+				BlockPos g = ground(w, base.offset(r.nextInt(9) - 4, 2, r.nextInt(9) - 4));
+				if (g != null && r.nextInt(2) == 0) set(w, g, Blocks.BONE_BLOCK.defaultBlockState());
 			}
 			return true;
 		}
 	}
 
 	/** Ecto Wilds: little glowing mounds of ecto crystal and warped growth. */
-	static class EctoBloom extends Feature<DefaultFeatureConfig> {
-		EctoBloom(Codec<DefaultFeatureConfig> c) {
+	static class EctoBloom extends Feature<NoneFeatureConfiguration> {
+		EctoBloom(Codec<NoneFeatureConfiguration> c) {
 			super(c);
 		}
 
 		@Override
-		public boolean generate(FeatureContext<DefaultFeatureConfig> ctx) {
-			StructureWorldAccess w = ctx.getWorld();
-			Random r = ctx.getRandom();
-			BlockPos base = ground(w, ctx.getOrigin());
+		public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> ctx) {
+			WorldGenLevel w = ctx.level();
+			RandomSource r = ctx.random();
+			BlockPos base = ground(w, ctx.origin());
 			if (base == null) return false;
 			for (int i = 0; i < 8; i++) {
-				BlockPos g = ground(w, base.add(r.nextInt(7) - 3, 2, r.nextInt(7) - 3));
+				BlockPos g = ground(w, base.offset(r.nextInt(7) - 3, 2, r.nextInt(7) - 3));
 				if (g == null) continue;
 				int k = r.nextInt(4);
-				if (k == 0) set(w, g, Blocks.SHROOMLIGHT.getDefaultState());
+				if (k == 0) set(w, g, Blocks.SHROOMLIGHT.defaultBlockState());
 				else if (k == 1) {
-					set(w, g, Blocks.WARPED_STEM.getDefaultState());
-					set(w, g.up(), Blocks.WARPED_WART_BLOCK.getDefaultState());
-				} else set(w, g, Blocks.SEA_LANTERN.getDefaultState());
+					set(w, g, Blocks.WARPED_STEM.defaultBlockState());
+					set(w, g.above(), Blocks.WARPED_WART_BLOCK.defaultBlockState());
+				} else set(w, g, Blocks.SEA_LANTERN.defaultBlockState());
 			}
 			return true;
 		}

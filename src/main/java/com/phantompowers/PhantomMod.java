@@ -9,55 +9,59 @@ import com.phantompowers.network.SyncPayload;
 import com.phantompowers.world.FloatingDoorFeature;
 import com.phantompowers.world.GhostRooms;
 import com.phantompowers.world.GhostZoneLife;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.ButtonBlock;
-import net.minecraft.block.DoorBlock;
-import net.minecraft.entity.damage.DamageType;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.tag.DamageTypeTags;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Hand;
-import net.minecraft.util.Identifier;
-import net.minecraft.world.gen.feature.DefaultFeatureConfig;
-import net.minecraft.world.gen.feature.Feature;
+import com.phantompowers.compat.ModInitializer;
+import com.phantompowers.compat.CommandRegistrationCallback;
+import com.phantompowers.compat.ServerLivingEntityEvents;
+import com.phantompowers.compat.ServerPlayerEvents;
+import com.phantompowers.compat.ServerLifecycleEvents;
+import com.phantompowers.compat.ServerTickEvents;
+import com.phantompowers.compat.UseBlockCallback;
+import com.phantompowers.compat.PlayerBlockBreakEvents;
+import com.phantompowers.compat.PayloadTypeRegistry;
+import com.phantompowers.compat.ServerPlayConnectionEvents;
+import com.phantompowers.compat.ServerPlayNetworking;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 public class PhantomMod implements ModInitializer {
 	public static final String MOD_ID = "phantom";
 
-	public static final RegistryKey<DamageType> GHOST_PORTAL_DAMAGE =
-			RegistryKey.of(RegistryKeys.DAMAGE_TYPE, id("ghost_portal"));
+	public static final ResourceKey<DamageType> GHOST_PORTAL_DAMAGE =
+			ResourceKey.create(Registries.DAMAGE_TYPE, id("ghost_portal"));
 
-	public static final Feature<DefaultFeatureConfig> FLOATING_DOOR =
-			new FloatingDoorFeature(DefaultFeatureConfig.CODEC);
+	public static final Feature<NoneFeatureConfiguration> FLOATING_DOOR =
+			new FloatingDoorFeature(NoneFeatureConfiguration.CODEC);
 
-	public static Identifier id(String path) {
-		return Identifier.of(MOD_ID, path);
+	public static ResourceLocation id(String path) {
+		return new ResourceLocation(MOD_ID, path);
 	}
 
-	@Override
-	public void onInitialize() {
+	/** Blocks, items, entities, sounds and features: run by Forge during registration. */
+	public static void registerContent() {
 		ModSounds.init();
 		ModBlocks.init();
 		ModEntities.init();
 		ModItems.init();
-		Registry.register(Registries.FEATURE, id("floating_door"), FLOATING_DOOR);
+		com.phantompowers.compat.Reg.register(BuiltInRegistries.FEATURE, id("floating_door"), FLOATING_DOOR);
 		com.phantompowers.world.GhostZoneFeatures.init();
+	}
+
+	@Override
+	public void onInitialize() {
 
 		// Networking
 		PayloadTypeRegistry.playS2C().register(SyncPayload.ID, SyncPayload.CODEC);
@@ -84,7 +88,7 @@ public class PhantomMod implements ModInitializer {
 				(payload, context) -> context.server().execute(() -> menuAction(context.player(), payload)));
 		PayloadTypeRegistry.playC2S().register(SkillPayload.ID, SkillPayload.CODEC);
 		PayloadTypeRegistry.playC2S().register(com.phantompowers.network.SuitColorsPayload.ID, com.phantompowers.network.SuitColorsPayload.CODEC);
-		net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(com.phantompowers.network.SuitColorsPayload.ID,
+		com.phantompowers.compat.ServerPlayNetworking.registerGlobalReceiver(com.phantompowers.network.SuitColorsPayload.ID,
 				(payload, context) -> context.server().execute(() -> GhostPowers.setSuitColors(context.player(), payload.colors())));
 		PayloadTypeRegistry.playC2S().register(com.phantompowers.network.WorkbenchPayload.ID, com.phantompowers.network.WorkbenchPayload.CODEC);
 		ServerPlayNetworking.registerGlobalReceiver(com.phantompowers.network.WorkbenchPayload.ID,
@@ -99,40 +103,40 @@ public class PhantomMod implements ModInitializer {
 		UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
 			BlockState clicked = world.getBlockState(hit.getBlockPos());
 			// Doors in the Ghost Zone lead to their own rooms
-			if (clicked.getBlock() instanceof DoorBlock && !player.isSneaking() && GhostRooms.isDoorWorld(world)) {
-				if (!world.isClient && hand == Hand.MAIN_HAND && player instanceof ServerPlayerEntity sp) {
-					GhostRooms.queueUse(sp, (ServerWorld) world, hit.getBlockPos(), clicked);
+			if (clicked.getBlock() instanceof DoorBlock && !player.isShiftKeyDown() && GhostRooms.isDoorWorld(world)) {
+				if (!world.isClientSide && hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
+					GhostRooms.queueUse(sp, (ServerLevel) world, hit.getBlockPos(), clicked);
 				}
-				return ActionResult.SUCCESS;
+				return InteractionResult.SUCCESS;
 			}
-			if (!world.isClient && hand == Hand.MAIN_HAND && player instanceof ServerPlayerEntity sp) {
+			if (!world.isClientSide && hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer sp) {
 				BlockState state = clicked;
-				if (state.getBlock() instanceof ButtonBlock && !state.get(ButtonBlock.POWERED)) {
-					PortalLogic.onButtonPressed(sp, (ServerWorld) world, hit.getBlockPos());
+				if (state.getBlock() instanceof ButtonBlock && !state.getValue(ButtonBlock.POWERED)) {
+					PortalLogic.onButtonPressed(sp, (ServerLevel) world, hit.getBlockPos());
 				}
 			}
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		});
 
 		// Punching the inside of a Thermos: fight your way out
-		net.fabricmc.fabric.api.event.player.AttackBlockCallback.EVENT.register((player, world, hand, pos, dir) -> {
-			if (!world.isClient && player instanceof ServerPlayerEntity sp && world.getBlockState(pos).isOf(ModBlocks.THERMOS_WALL)) {
+		com.phantompowers.compat.AttackBlockCallback.EVENT.register((player, world, hand, pos, dir) -> {
+			if (!world.isClientSide && player instanceof ServerPlayer sp && world.getBlockState(pos).is(ModBlocks.THERMOS_WALL)) {
 				ThermosPrison.onPunch(sp, pos);
 			}
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		});
 
 		// A possessed player is just a puppet: they can't use items (so no Thermos on the ghost inside them)
-		net.fabricmc.fabric.api.event.player.UseItemCallback.EVENT.register((player, world, hand) -> {
-			if (!world.isClient && !GhostFlags.HOSTS.isEmpty() && GhostFlags.HOSTS.contains(player.getUuid())) {
-				player.sendMessage(net.minecraft.text.Text.literal("You're possessed! You can't control your hands!").formatted(net.minecraft.util.Formatting.GREEN), true);
-				return net.minecraft.util.TypedActionResult.fail(player.getStackInHand(hand));
+		com.phantompowers.compat.UseItemCallback.EVENT.register((player, world, hand) -> {
+			if (!world.isClientSide && !GhostFlags.HOSTS.isEmpty() && GhostFlags.HOSTS.contains(player.getUUID())) {
+				player.displayClientMessage(net.minecraft.network.chat.Component.literal("You're possessed! You can't control your hands!").withStyle(net.minecraft.ChatFormatting.GREEN), true);
+				return net.minecraft.world.InteractionResultHolder.fail(player.getItemInHand(hand));
 			}
-			return net.minecraft.util.TypedActionResult.pass(player.getStackInHand(hand));
+			return net.minecraft.world.InteractionResultHolder.pass(player.getItemInHand(hand));
 		});
 
 		// a half-built town doesn't carry over into a different world
-		net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.phantompowers.world.AmityPark.reset());
+		com.phantompowers.compat.ServerLifecycleEvents.SERVER_STOPPING.register(server -> com.phantompowers.world.AmityPark.reset());
 		// Amity Park starts going up as soon as the world loads, so it's ready by the time you want it
 		ServerLifecycleEvents.SERVER_STARTED.register(server -> com.phantompowers.world.AmityPark.request(server));
 
@@ -159,7 +163,7 @@ public class PhantomMod implements ModInitializer {
 
 		// Intangible ghosts can't be hurt; possessed hosts can't be hit by their possessor
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-			if (source.isIn(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
+			if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return true;
 			if (com.phantompowers.entity.SkimmerEntity.pilotProtected(entity, source)) return false;
 			if (!Party.allowDamage(entity, source)) return false;
 			return GhostPowers.allowDamage(entity, source);
@@ -168,21 +172,21 @@ public class PhantomMod implements ModInitializer {
 		// story ghosts can't be finished off until they're worn out (then you trap them)
 		ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> Story.allowDeath(entity));
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
-			if (entity instanceof ServerPlayerEntity p) GhostPowers.onDeath(p);
+			if (entity instanceof ServerPlayer p) GhostPowers.onDeath(p);
 			GhostPowers.onAnyDeath(entity);
 			Story.onDeath(entity, source);
 			HunterPaint.dropMaterials(entity, source);
 		});
 
 		// Hits by players who ate ghost essences
-		net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
-			if (!world.isClient && player instanceof ServerPlayerEntity sp && entity instanceof net.minecraft.entity.LivingEntity le) {
+		com.phantompowers.compat.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+			if (!world.isClientSide && player instanceof ServerPlayer sp && entity instanceof net.minecraft.world.entity.LivingEntity le) {
 				// Punch a frozen, badly hurt enemy and it shatters
-				if (FrostLogic.tryShatter(sp, le)) return ActionResult.SUCCESS;
+				if (FrostLogic.tryShatter(sp, le)) return InteractionResult.SUCCESS;
 				GhostPowers.onPlayerHit(sp, le);
 				GhostPowers.onFistPunch(sp, le);
 			}
-			return ActionResult.PASS;
+			return InteractionResult.PASS;
 		});
 
 		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
@@ -191,9 +195,9 @@ public class PhantomMod implements ModInitializer {
 		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
 			GhostPowers.onJoin(handler.player);
 			server.execute(() -> {
-				GhostData sd = GhostState.of(server).data(handler.player.getUuid());
+				GhostData sd = GhostState.of(server).data(handler.player.getUUID());
 				if (sd.storyPath != Story.NONE) Story.fix(handler.player, false);   // tidy up anything a crash left behind
-				else handler.player.sendMessage(net.minecraft.text.Text.literal("Type /story to start Story Mode!").formatted(net.minecraft.util.Formatting.GREEN), false);
+				else handler.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Type /story to start Story Mode!").withStyle(net.minecraft.ChatFormatting.GREEN), false);
 			});
 		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -212,7 +216,7 @@ public class PhantomMod implements ModInitializer {
 				PhantomCommands.register(dispatcher));
 	}
 
-	private static void menuAction(ServerPlayerEntity p, com.phantompowers.network.MenuActionPayload a) {
+	private static void menuAction(ServerPlayer p, com.phantompowers.network.MenuActionPayload a) {
 		switch (a.kind()) {
 			case 0 -> Party.handle(p, a.value(), a.text());
 			case 1 -> {
@@ -224,7 +228,7 @@ public class PhantomMod implements ModInitializer {
 				else if (a.value() >= 10) Story.startSpecial(p, a.value() - 10);
 			}
 			case 2 -> {
-				GhostData d = GhostState.of(p.getServer()).data(p.getUuid());
+				GhostData d = GhostState.of(p.getServer()).data(p.getUUID());
 				int slot = a.value() / 64, what = a.value() % 64;
 				if ("hunter".equals(a.text())) Slots.assignGadget(p, d, slot, what);
 				else Slots.assign(p, d, slot, what == 63 ? -1 : what);

@@ -1,6 +1,6 @@
 package com.phantompowers.client;
 
-import net.minecraft.client.render.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 
 /**
  * Wraps a vertex consumer and cuts every quad down to the part between two heights (camera-relative).
@@ -24,10 +24,10 @@ public final class ClipConsumer implements VertexConsumer {
 	}
 
 	@Override
-	public VertexConsumer vertex(float x, float y, float z) {
-		this.x = x;
-		this.y = y;
-		this.z = z;
+	public VertexConsumer vertex(double x, double y, double z) {
+		this.x = (float) x;
+		this.y = (float) y;
+		this.z = (float) z;
 		return this;
 	}
 
@@ -38,48 +38,35 @@ public final class ClipConsumer implements VertexConsumer {
 	}
 
 	@Override
-	public VertexConsumer color(int argb) {
-		this.color = argb;
-		return this;
-	}
-
-	@Override
-	public VertexConsumer texture(float u, float v) {
+	public VertexConsumer uv(float u, float v) {
 		this.u = u;
 		this.v = v;
 		return this;
 	}
 
 	@Override
-	public VertexConsumer overlay(int u, int v) {
+	public VertexConsumer overlayCoords(int u, int v) {
 		this.overlay = (u & 0xFFFF) | (v & 0xFFFF) << 16;
 		return this;
 	}
 
 	@Override
-	public VertexConsumer overlay(int uv) {
-		this.overlay = uv;
-		return this;
-	}
-
-	@Override
-	public VertexConsumer light(int u, int v) {
+	public VertexConsumer uv2(int u, int v) {
 		this.light = (u & 0xFFFF) | (v & 0xFFFF) << 16;
 		return this;
 	}
 
 	@Override
-	public VertexConsumer light(int uv) {
-		this.light = uv;
-		return this;
-	}
-
-	/** The normal is the last element of every entity vertex, so it completes the vertex. */
-	@Override
 	public VertexConsumer normal(float nx, float ny, float nz) {
 		this.nx = nx;
 		this.ny = ny;
 		this.nz = nz;
+		return this;
+	}
+
+	/** The end of each vertex: collect it, and when a quad is complete, clip and pass it on. */
+	@Override
+	public void endVertex() {
 		float[] q = quad[n];
 		q[0] = x; q[1] = y; q[2] = z; q[3] = u; q[4] = v; q[5] = nx; q[6] = ny; q[7] = nz;
 		qColor[n] = color;
@@ -89,17 +76,25 @@ public final class ClipConsumer implements VertexConsumer {
 			n = 0;
 			emit();
 		}
-		return this;
 	}
 
 	@Override
-	public void vertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float nx, float ny, float nz) {
+	public void vertex(float x, float y, float z, float r, float g, float b, float a, float u, float v, int overlay, int light, float nx, float ny, float nz) {
 		vertex(x, y, z);
-		color(color);
-		texture(u, v);
-		overlay(overlay);
-		light(light);
+		color(r, g, b, a);
+		uv(u, v);
+		overlayCoords(overlay);
+		uv2(light);
 		normal(nx, ny, nz);
+		endVertex();
+	}
+
+	@Override
+	public void defaultColor(int r, int g, int b, int a) {
+	}
+
+	@Override
+	public void unsetDefaultColor() {
 	}
 
 	private void emit() {
@@ -157,6 +152,8 @@ public final class ClipConsumer implements VertexConsumer {
 	}
 
 	private void put(float[] q) {
-		out.vertex(q[0], q[1], q[2], qColor[0], q[3], q[4], qOverlay[0], qLight[0], q[5], q[6], q[7]);
+		int c = qColor[0];
+		out.vertex(q[0], q[1], q[2], (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f,
+				q[3], q[4], qOverlay[0], qLight[0], q[5], q[6], q[7]);
 	}
 }

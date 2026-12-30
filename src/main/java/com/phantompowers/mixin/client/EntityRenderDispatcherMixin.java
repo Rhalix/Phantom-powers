@@ -1,10 +1,10 @@
 package com.phantompowers.mixin.client;
 
 import com.phantompowers.client.SuitVision;
-import net.minecraft.client.render.Frustum;
-import net.minecraft.client.render.entity.EntityRenderDispatcher;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +20,7 @@ public abstract class EntityRenderDispatcherMixin {
 	@Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
 	private <E extends Entity> void phantom$hideGhost(E entity, Frustum frustum, double x, double y, double z,
 			CallbackInfoReturnable<Boolean> cir) {
-		if (entity instanceof PlayerEntity p && !p.isMainPlayer() && SuitVision.isInvisibleGhost(p)) {
+		if (entity instanceof Player p && !p.isLocalPlayer() && SuitVision.isInvisibleGhost(p)) {
 			if (SuitVision.sees(p)) {
 				cir.setReturnValue(true);
 				return;

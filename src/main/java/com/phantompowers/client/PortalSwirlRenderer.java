@@ -1,14 +1,14 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.phantompowers.PortalSwirls;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.phantompowers.compat.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 import java.util.Iterator;
@@ -24,36 +24,36 @@ public final class PortalSwirlRenderer {
 
 	public static void render(WorldRenderContext ctx) {
 		if (PortalSwirls.ACTIVE.isEmpty()) return;
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.world == null) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null) {
 			PortalSwirls.ACTIVE.clear();
 			return;
 		}
-		VertexConsumerProvider consumers = ctx.consumers();
-		MatrixStack ms = ctx.matrixStack();
+		MultiBufferSource consumers = ctx.consumers();
+		PoseStack ms = ctx.matrixStack();
 		if (consumers == null || ms == null) return;
-		float partial = ctx.tickCounter().getTickDelta(true);
-		long now = mc.world.getTime();
+		float partial = ctx.tickCounter().getGameTimeDeltaPartialTick(true);
+		long now = mc.level.getGameTime();
 		float time = now + partial;
-		Vec3d cam = ctx.camera().getPos();
-		VertexConsumer vc = consumers.getBuffer(RenderLayer.getLightning());
-		ms.push();
+		Vec3 cam = ctx.camera().getPosition();
+		VertexConsumer vc = consumers.getBuffer(RenderType.lightning());
+		ms.pushPose();
 		ms.translate(-cam.x, -cam.y, -cam.z);
-		Matrix4f m = ms.peek().getPositionMatrix();
+		Matrix4f m = ms.last().pose();
 		Iterator<PortalSwirls.Swirl> it = PortalSwirls.ACTIVE.values().iterator();
 		while (it.hasNext()) {
 			PortalSwirls.Swirl s = it.next();
 			long age = now - s.seen;
-			if (age > 120 || age < -20 || s.center.squaredDistanceTo(cam) > 128 * 128) {
+			if (age > 120 || age < -20 || s.center.distanceToSqr(cam) > 128 * 128) {
 				it.remove();
 				continue;
 			}
-			float fade = MathHelper.clamp((now - s.born + partial) / 20f, 0f, 1f) * MathHelper.clamp(1f - (age - 80) / 40f, 0f, 1f);
-			if (s.small) fade *= 0.8f + 0.2f * MathHelper.sin(time * 1.7f);   // the prototype flickers
+			float fade = Mth.clamp((now - s.born + partial) / 20f, 0f, 1f) * Mth.clamp(1f - (age - 80) / 40f, 0f, 1f);
+			if (s.small) fade *= 0.8f + 0.2f * Mth.sin(time * 1.7f);   // the prototype flickers
 			if (fade <= 0.01f) continue;
 			draw(vc, m, s, time, fade);
 		}
-		ms.pop();
+		ms.popPose();
 	}
 
 	private static void draw(VertexConsumer vc, Matrix4f m, PortalSwirls.Swirl s, float time, float fade) {
@@ -77,8 +77,8 @@ public final class PortalSwirlRenderer {
 				// inner and outer edge of the arm (angular width)
 				double ia0 = a0 - w0, oa0 = a0 + w0 * 0.4, ia1 = a1 - w1, oa1 = a1 + w1 * 0.4;
 				int al0 = (int) (210 * fade * Math.pow(1 - s0, 0.6)), al1 = (int) (210 * fade * Math.pow(1 - s1, 0.6));
-				int g0 = (int) MathHelper.lerp((float) s0, 255, 200), g1 = (int) MathHelper.lerp((float) s1, 255, 200);
-				int r0c = (int) MathHelper.lerp((float) s0, 200, 40), r1c = (int) MathHelper.lerp((float) s1, 200, 40);
+				int g0 = (int) Mth.lerpInt((float) s0, 255, 200), g1 = (int) Mth.lerpInt((float) s1, 255, 200);
+				int r0c = (int) Mth.lerpInt((float) s0, 200, 40), r1c = (int) Mth.lerpInt((float) s1, 200, 40);
 				quadColor(vc, m, s,
 						Math.cos(ia0) * r0 * rw, Math.sin(ia0) * r0 * rh,
 						Math.cos(oa0) * r0 * rw, Math.sin(oa0) * r0 * rh,
@@ -115,19 +115,19 @@ public final class PortalSwirlRenderer {
 			double u2, double v2, double u3, double v3, int r, int g, int b, int a, int r2, int g2, int b2, int a2) {
 		for (int side = -1; side <= 1; side += 2) {
 			double off = side * (s.small ? 0.045 : 0.13);
-			Vec3d p0 = pt(s, u0, v0, off), p1 = pt(s, u1, v1, off), p2 = pt(s, u2, v2, off), p3 = pt(s, u3, v3, off);
-			vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, a);
-			vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, a);
-			vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r2, g2, b2, a2);
-			vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r2, g2, b2, a2);
-			vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r2, g2, b2, a2);
-			vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r2, g2, b2, a2);
-			vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, a);
-			vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, a);
+			Vec3 p0 = pt(s, u0, v0, off), p1 = pt(s, u1, v1, off), p2 = pt(s, u2, v2, off), p3 = pt(s, u3, v3, off);
+			vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, a).endVertex();
+			vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, a).endVertex();
+			vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r2, g2, b2, a2).endVertex();
+			vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r2, g2, b2, a2).endVertex();
+			vc.vertex(m, (float) p3.x, (float) p3.y, (float) p3.z).color(r2, g2, b2, a2).endVertex();
+			vc.vertex(m, (float) p2.x, (float) p2.y, (float) p2.z).color(r2, g2, b2, a2).endVertex();
+			vc.vertex(m, (float) p1.x, (float) p1.y, (float) p1.z).color(r, g, b, a).endVertex();
+			vc.vertex(m, (float) p0.x, (float) p0.y, (float) p0.z).color(r, g, b, a).endVertex();
 		}
 	}
 
-	private static Vec3d pt(PortalSwirls.Swirl s, double u, double v, double off) {
+	private static Vec3 pt(PortalSwirls.Swirl s, double u, double v, double off) {
 		return s.center.add(s.along.x * u + s.normal.x * off, v, s.along.z * u + s.normal.z * off);
 	}
 }

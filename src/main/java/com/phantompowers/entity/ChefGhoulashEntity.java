@@ -2,36 +2,36 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModEntities;
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.EntityDimensions;
-import net.minecraft.entity.EntityPose;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.boss.BossBar;
-import net.minecraft.entity.boss.ServerBossBar;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Chef Ghoulash: the ghost of a school cook who can't stand anyone changing her menu. She hurls school lunches
@@ -40,166 +40,166 @@ import net.minecraft.world.World;
  * becomes a hulking Meat Monster: bigger, tougher, throwing food in barrages and slamming the floor.
  * In story mode she can't be killed: beat her down until she's dazed, then trap her in a Thermos.
  */
-public class ChefGhoulashEntity extends AbstractGhostEntity implements Monster {
+public class ChefGhoulashEntity extends AbstractGhostEntity implements Enemy {
 	public static final String STORY_TAG = "phantom_story_chef";
 	/** Story round one: she's too strong to beat yet and escapes once she's been hurt enough. */
 	public static final String ROUND1_TAG = "phantom_story_chef_round1";
-	private static final TrackedData<Boolean> MEAT = DataTracker.registerData(ChefGhoulashEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final TrackedData<Boolean> DAZED = DataTracker.registerData(ChefGhoulashEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final TrackedData<Integer> POSE = DataTracker.registerData(ChefGhoulashEntity.class, TrackedDataHandlerRegistry.INTEGER);
-	private final ServerBossBar bossBar = new ServerBossBar(Text.literal("Lunch Lady (stage 1)").formatted(Formatting.GREEN),
-			BossBar.Color.GREEN, BossBar.Style.NOTCHED_10);
+	private static final EntityDataAccessor<Boolean> MEAT = SynchedEntityData.defineId(ChefGhoulashEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DAZED = SynchedEntityData.defineId(ChefGhoulashEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> DATA_POSE = SynchedEntityData.defineId(ChefGhoulashEntity.class, EntityDataSerializers.INT);
+	private final ServerBossEvent bossBar = new ServerBossEvent(Component.literal("Lunch Lady (stage 1)").withStyle(ChatFormatting.GREEN),
+			BossEvent.BossBarColor.GREEN, BossEvent.BossBarOverlay.NOTCHED_10);
 	private int throwCooldown = 30, barrageCooldown = 160, smackCooldown = 20, helperCooldown = 120, slamCooldown = 140, repath, tauntCooldown;
 	private int throwAnim, smackAnim;
 
-	public ChefGhoulashEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public ChefGhoulashEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.experiencePoints = 100;
+		this.xpReward = 100;
 		makeWalker();   // she walks on two legs (and slips through walls now and then like any ghost)
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 180.0)
-				.add(EntityAttributes.GENERIC_ARMOR, 3.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.3)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.6)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 6.0)
-				.add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.5)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 40.0);
+				.add(Attributes.MAX_HEALTH, 180.0)
+				.add(Attributes.ARMOR, 3.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.3)
+				.add(Attributes.FLYING_SPEED, 0.6)
+				.add(Attributes.ATTACK_DAMAGE, 6.0)
+				.add(Attributes.KNOCKBACK_RESISTANCE, 0.5)
+				.add(Attributes.FOLLOW_RANGE, 40.0);
 	}
 
 	@Override
-	protected void initDataTracker(DataTracker.Builder builder) {
-		super.initDataTracker(builder);
-		builder.add(MEAT, false);
-		builder.add(DAZED, false);
-		builder.add(POSE, 0);
+	protected void defineSynchedData() {
+		super.defineSynchedData();
+		this.entityData.define(MEAT, false);
+		this.entityData.define(DAZED, false);
+		this.entityData.define(DATA_POSE, 0);
 	}
 
 	/** Meat Monster form (stage two). */
 	public boolean meat() {
-		return dataTracker.get(MEAT);
+		return entityData.get(MEAT);
 	}
 
 	/** Beaten in story mode: floating there seeing stars, ready to be trapped. */
 	public boolean dazed() {
-		return dataTracker.get(DAZED);
+		return entityData.get(DAZED);
 	}
 
 	/** Client animation: 1..14 = throwing, 101..112 = ladle smack. */
 	public int pose() {
-		return dataTracker.get(POSE);
+		return entityData.get(DATA_POSE);
 	}
 
 	public boolean storyMode() {
-		return getCommandTags().contains(STORY_TAG);
+		return getTags().contains(STORY_TAG);
 	}
 
 	@Override
-	public void onTrackedDataSet(TrackedData<?> data) {
-		super.onTrackedDataSet(data);
+	public void onSyncedDataUpdated(EntityDataAccessor<?> data) {
+		super.onSyncedDataUpdated(data);
 		if (MEAT.equals(data)) {
-			calculateDimensions();
+			refreshDimensions();
 			if (!isWalker()) makeWalker();
 		}
 	}
 
 	@Override
-	public EntityDimensions getBaseDimensions(EntityPose pose) {
-		EntityDimensions d = super.getBaseDimensions(pose);
-		return meat() ? d.scaled(1.6f) : d;
+	public EntityDimensions getDimensions(Pose pose) {
+		EntityDimensions d = super.getDimensions(pose);
+		return meat() ? d.scale(1.6f) : d;
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 24.0f));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, false));
+	protected void registerGoals() {
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 24.0f));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (!getWorld().isClient) return;
+		if (!level().isClientSide) return;
 		if (dazed()) {
-			double a = age * 0.3;
-			getWorld().addParticle(ParticleTypes.WAX_ON, getX() + Math.cos(a) * 0.6, getY() + getHeight() + 0.2, getZ() + Math.sin(a) * 0.6, 0, 0, 0);
+			double a = tickCount * 0.3;
+			level().addParticle(ParticleTypes.WAX_ON, getX() + Math.cos(a) * 0.6, getY() + getBbHeight() + 0.2, getZ() + Math.sin(a) * 0.6, 0, 0, 0);
 		} else if (random.nextInt(meat() ? 3 : 8) == 0) {
-			getWorld().addParticle(meat() ? ParticleTypes.FALLING_LAVA : ParticleTypes.SOUL_FIRE_FLAME, getX() + (random.nextDouble() - 0.5) * getWidth(),
-					getY() + random.nextDouble() * getHeight(), getZ() + (random.nextDouble() - 0.5) * getWidth(), 0, 0.02, 0);
+			level().addParticle(meat() ? ParticleTypes.FALLING_LAVA : ParticleTypes.SOUL_FIRE_FLAME, getX() + (random.nextDouble() - 0.5) * getBbWidth(),
+					getY() + random.nextDouble() * getBbHeight(), getZ() + (random.nextDouble() - 0.5) * getBbWidth(), 0, 0.02, 0);
 		}
 	}
 
 	@Override
-	public boolean damage(DamageSource source, float amount) {
-		if (dazed() && !source.isOf(net.minecraft.entity.damage.DamageTypes.GENERIC_KILL)) return false;
-		if (getCommandTags().contains(ROUND1_TAG) && !source.isOf(net.minecraft.entity.damage.DamageTypes.GENERIC_KILL)) {
-			boolean hit = super.damage(source, amount);
-			if (getHealth() <= getMaxHealth() * 0.6f && getWorld() instanceof ServerWorld w && !isRemoved()) {
+	public boolean hurt(DamageSource source, float amount) {
+		if (dazed() && !source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) return false;
+		if (getTags().contains(ROUND1_TAG) && !source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
+			boolean hit = super.hurt(source, amount);
+			if (getHealth() <= getMaxHealth() * 0.6f && level() instanceof ServerLevel w && !isRemoved()) {
 				// round one: she bails out, promising to be back for lunch
-				say(w, "Hmph! You haven't seen the last of me! Lunch is served TOMORROW!", Formatting.GREEN, false);
-				w.spawnParticles(com.phantompowers.GhostPowers.GREEN, getX(), getY() + 1, getZ(), 120, 0.8, 1.2, 0.8, 0.15);
-				w.playSound(null, getX(), getY(), getZ(), com.phantompowers.ModSounds.GHOSTLY_WAIL, SoundCategory.HOSTILE, 2f, 1.2f);
-				for (var g : w.getEntitiesByClass(HostileGhostEntity.class, getBoundingBox().expand(40), e -> e.getCommandTags().contains("phantom_kitchen"))) g.discard();
+				say(w, "Hmph! You haven't seen the last of me! Lunch is served TOMORROW!", ChatFormatting.GREEN, false);
+				w.sendParticles(com.phantompowers.GhostPowers.GREEN, getX(), getY() + 1, getZ(), 120, 0.8, 1.2, 0.8, 0.15);
+				w.playSound(null, getX(), getY(), getZ(), com.phantompowers.ModSounds.GHOSTLY_WAIL, SoundSource.HOSTILE, 2f, 1.2f);
+				for (var g : w.getEntitiesOfClass(HostileGhostEntity.class, getBoundingBox().inflate(40), e -> e.getTags().contains("phantom_kitchen"))) g.discard();
 				com.phantompowers.Story.onChefEscaped(w, this);
 				discard();
 			}
 			return hit;
 		}
-		if (storyMode() && !source.isOf(net.minecraft.entity.damage.DamageTypes.GENERIC_KILL)) {
+		if (storyMode() && !source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL)) {
 			// she can't be destroyed in the story: knocked down far enough, she gets dazed instead
 			float floor = getMaxHealth() * 0.15f;
 			if (getHealth() - amount <= floor) {
-				boolean hit = super.damage(source, Math.max(0, getHealth() - floor));
+				boolean hit = super.hurt(source, Math.max(0, getHealth() - floor));
 				setHealth(Math.max(getHealth(), floor));
-				if (getWorld() instanceof ServerWorld w) daze(w);
+				if (level() instanceof ServerLevel w) daze(w);
 				return hit;
 			}
 		}
-		return super.damage(source, amount);
+		return super.hurt(source, amount);
 	}
 
-	private void daze(ServerWorld w) {
+	private void daze(ServerLevel w) {
 		if (dazed()) return;
-		dataTracker.set(DAZED, true);
+		entityData.set(DAZED, true);
 		setTarget(null);
-		bossBar.setName(Text.literal("Lunch Lady: DAZED (trap her with a Thermos!)").formatted(Formatting.YELLOW, Formatting.BOLD));
-		bossBar.setColor(BossBar.Color.YELLOW);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_PLAYER_ATTACK_CRIT, SoundCategory.HOSTILE, 1.5f, 0.6f);
-		say(w, "Ooogh... my soufflé... it's fallen...", Formatting.YELLOW, false);
+		bossBar.setName(Component.literal("Lunch Lady: DAZED (trap her with a Thermos!)").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		bossBar.setColor(BossEvent.BossBarColor.YELLOW);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_CRIT, SoundSource.HOSTILE, 1.5f, 0.6f);
+		say(w, "Ooogh... my soufflé... it's fallen...", ChatFormatting.YELLOW, false);
 	}
 
 	@Override
-	protected void mobTick() {
-		super.mobTick();
-		bossBar.setPercent(getHealth() / getMaxHealth());
-		if (!(getWorld() instanceof ServerWorld w)) return;
+	protected void customServerAiStep() {
+		super.customServerAiStep();
+		bossBar.setProgress(getHealth() / getMaxHealth());
+		if (!(level() instanceof ServerLevel w)) return;
 		if (throwAnim > 0) throwAnim--;
 		if (smackAnim > 0) smackAnim--;
-		dataTracker.set(POSE, smackAnim > 0 ? 100 + smackAnim : throwAnim);
+		entityData.set(DATA_POSE, smackAnim > 0 ? 100 + smackAnim : throwAnim);
 		if (dazed()) {
 			setTarget(null);
-			setVelocity(getVelocity().multiply(0.5, 1, 0.5));
+			setDeltaMovement(getDeltaMovement().multiply(0.5, 1, 0.5));
 			getNavigation().stop();
 			return;
 		}
 		if (!meat() && getHealth() <= getMaxHealth() * 0.5f) meatMonster(w);
 		LivingEntity target = getTarget();
 		if (target == null || !target.isAlive()) return;
-		getLookControl().lookAt(target, 30f, 30f);
+		getLookControl().setLookAt(target, 30f, 30f);
 		float speed = meat() ? 0.65f : 1f;
-		double dist2 = squaredDistanceTo(target);
+		double dist2 = distanceToSqr(target);
 		// float around her "kitchen": close in for ladle smacks, back off to throw
 		if (--repath <= 0) {
 			repath = 25;
 			boolean close = random.nextInt(3) == 0 || meat();
-			Vec3d away = getPos().subtract(target.getPos()).multiply(1, 0, 1);
-			away = away.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : away.normalize();
-			away = away.rotateY((float) ((random.nextDouble() - 0.5) * 1.4));
-			Vec3d spot = clampToHome(target.getPos().add(away.multiply(close ? 2.0 : 7.0)).add(0, 0, 0));
-			getMoveControl().moveTo(spot.x, spot.y, spot.z, close ? 1.1 : 0.9);
+			Vec3 away = position().subtract(target.position()).multiply(1, 0, 1);
+			away = away.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : away.normalize();
+			away = away.yRot((float) ((random.nextDouble() - 0.5) * 1.4));
+			Vec3 spot = clampToHome(target.position().add(away.scale(close ? 2.0 : 7.0)).add(0, 0, 0));
+			getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, close ? 1.1 : 0.9);
 		}
 		if (--smackCooldown <= 0 && dist2 < (meat() ? 4.5 * 4.5 : 3.3 * 3.3)) {
 			smackCooldown = (int) (30 * speed);
@@ -227,115 +227,115 @@ public class ChefGhoulashEntity extends AbstractGhostEntity implements Monster {
 					? new String[]{"MEAT IS BACK ON THE MENU!", "Eat your protein!", "Seconds? THIRDS!"}
 					: new String[]{"Who changed my MENU?!", "Salads? SALADS?! In MY cafeteria?!", "You'll eat what I serve, and you'll LIKE it!",
 					"Nobody leaves until they've cleaned their plate!"};
-			say(w, lines[random.nextInt(lines.length)], meat() ? Formatting.RED : Formatting.GREEN, true);
+			say(w, lines[random.nextInt(lines.length)], meat() ? ChatFormatting.RED : ChatFormatting.GREEN, true);
 		}
 	}
 
 	/** Lobs school lunches at the target. */
-	public void throwFood(ServerWorld w, LivingEntity target, int count) {
+	public void throwFood(ServerLevel w, LivingEntity target, int count) {
 		throwAnim = 14;
 		for (int i = 0; i < count; i++) {
 			FoodProjectileEntity f = new FoodProjectileEntity(ModEntities.FOOD_PROJECTILE, this, w, meat() ? 6f : 4f);
-			Vec3d from = getEyePos().add(getRotationVec(1f).multiply(0.8));
-			f.setPosition(from.x, from.y - 0.3, from.z);
-			Vec3d to = target.getPos().add(0, target.getHeight() * 0.6, 0).subtract(from);
+			Vec3 from = getEyePosition().add(getViewVector(1f).scale(0.8));
+			f.setPos(from.x, from.y - 0.3, from.z);
+			Vec3 to = target.position().add(0, target.getBbHeight() * 0.6, 0).subtract(from);
 			double flat = Math.sqrt(to.x * to.x + to.z * to.z);
-			Vec3d dir = new Vec3d(to.x, to.y + flat * 0.12, to.z).normalize().rotateY((float) ((i - (count - 1) / 2.0) * 0.18));
-			f.setVelocity(dir.x, dir.y, dir.z, 1.1f, 2f);
-			w.spawnEntity(f);
+			Vec3 dir = new Vec3(to.x, to.y + flat * 0.12, to.z).normalize().yRot((float) ((i - (count - 1) / 2.0) * 0.18));
+			f.shoot(dir.x, dir.y, dir.z, 1.1f, 2f);
+			w.addFreshEntity(f);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_SNOWBALL_THROW, SoundCategory.HOSTILE, 1.4f, 0.6f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.SNOWBALL_THROW, SoundSource.HOSTILE, 1.4f, 0.6f);
 	}
 
 	/** Food flies out in every direction. */
-	public void barrage(ServerWorld w) {
+	public void barrage(ServerLevel w) {
 		throwAnim = 14;
 		int n = meat() ? 14 : 9;
-		Vec3d from = getEyePos();
+		Vec3 from = getEyePosition();
 		for (int i = 0; i < n; i++) {
 			double a = i * Math.PI * 2 / n + random.nextDouble() * 0.3;
 			FoodProjectileEntity f = new FoodProjectileEntity(ModEntities.FOOD_PROJECTILE, this, w, 4f);
-			f.setPosition(from.x, from.y - 0.3, from.z);
-			f.setVelocity(Math.cos(a), 0.35, Math.sin(a), 0.75f, 4f);
-			w.spawnEntity(f);
+			f.setPos(from.x, from.y - 0.3, from.z);
+			f.shoot(Math.cos(a), 0.35, Math.sin(a), 0.75f, 4f);
+			w.addFreshEntity(f);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_GENERIC_EXPLODE.value(), SoundCategory.HOSTILE, 0.7f, 1.6f);
-		say(w, "FOOD FIGHT!", meat() ? Formatting.RED : Formatting.GREEN, true);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 0.7f, 1.6f);
+		say(w, "FOOD FIGHT!", meat() ? ChatFormatting.RED : ChatFormatting.GREEN, true);
 	}
 
 	/** A swing of the giant ladle. */
-	public void ladleSmack(ServerWorld w, LivingEntity target) {
+	public void ladleSmack(ServerLevel w, LivingEntity target) {
 		smackAnim = 12;
-		Vec3d dir = target.getPos().subtract(getPos()).multiply(1, 0, 1);
-		dir = dir.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : dir.normalize();
-		target.damage(getDamageSources().mobAttack(this), meat() ? 9f : 6f);
-		target.takeKnockback(meat() ? 1.4 : 0.9, -dir.x, -dir.z);
-		target.velocityModified = true;
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_ANVIL_PLACE, SoundCategory.HOSTILE, 0.7f, 1.8f);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_PLAYER_ATTACK_STRONG, SoundCategory.HOSTILE, 1.0f, 0.7f);
+		Vec3 dir = target.position().subtract(position()).multiply(1, 0, 1);
+		dir = dir.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : dir.normalize();
+		target.hurt(damageSources().mobAttack(this), meat() ? 9f : 6f);
+		target.knockback(meat() ? 1.4 : 0.9, -dir.x, -dir.z);
+		target.hurtMarked = true;
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ANVIL_PLACE, SoundSource.HOSTILE, 0.7f, 1.8f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_STRONG, SoundSource.HOSTILE, 1.0f, 0.7f);
 	}
 
 	/** "Kitchen spirits, to me!" Two hostile ghosts come to help (never more than four around). */
-	public void callHelpers(ServerWorld w) {
-		int around = w.getEntitiesByClass(HostileGhostEntity.class, new Box(getBlockPos()).expand(24), e -> e.getCommandTags().contains("phantom_kitchen")).size();
+	public void callHelpers(ServerLevel w) {
+		int around = w.getEntitiesOfClass(HostileGhostEntity.class, new AABB(blockPosition()).inflate(24), e -> e.getTags().contains("phantom_kitchen")).size();
 		for (int i = around; i < Math.min(4, around + 2); i++) {
 			HostileGhostEntity g = ModEntities.HOSTILE_GHOST.create(w);
 			if (g == null) continue;
 			double a = random.nextDouble() * Math.PI * 2;
-			g.refreshPositionAndAngles(getX() + Math.cos(a) * 3, getY() + 0.5, getZ() + Math.sin(a) * 3, 0, 0);
-			g.setCustomName(Text.literal("Kitchen Spirit"));
-			g.addCommandTag("phantom_kitchen");
-			if (storyMode()) g.addCommandTag("phantom_story");
-			w.spawnEntity(g);
-			w.spawnParticles(com.phantompowers.GhostPowers.GREEN, g.getX(), g.getY() + 1, g.getZ(), 25, 0.4, 0.6, 0.4, 0.05);
+			g.moveTo(getX() + Math.cos(a) * 3, getY() + 0.5, getZ() + Math.sin(a) * 3, 0, 0);
+			g.setCustomName(Component.literal("Kitchen Spirit"));
+			g.addTag("phantom_kitchen");
+			if (storyMode()) g.addTag("phantom_story");
+			w.addFreshEntity(g);
+			w.sendParticles(com.phantompowers.GhostPowers.GREEN, g.getX(), g.getY() + 1, g.getZ(), 25, 0.4, 0.6, 0.4, 0.05);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_EVOKER_PREPARE_SUMMON, SoundCategory.HOSTILE, 1.2f, 1.3f);
-		say(w, "Kitchen staff! Take their orders!", meat() ? Formatting.RED : Formatting.GREEN, true);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.EVOKER_PREPARE_SUMMON, SoundSource.HOSTILE, 1.2f, 1.3f);
+		say(w, "Kitchen staff! Take their orders!", meat() ? ChatFormatting.RED : ChatFormatting.GREEN, true);
 	}
 
 	/** Meat Monster only: belly-flops onto the floor and sends a shockwave rolling out. */
-	public void slam(ServerWorld w) {
+	public void slam(ServerLevel w) {
 		smackAnim = 12;
-		Vec3d g = BossMoves.ground(w, getPos());
+		Vec3 g = BossMoves.ground(w, position());
 		BossMoves.groundWave(w, this, g, 9, 7f, 0xB04030);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_SLIME_SQUISH, SoundCategory.HOSTILE, 2f, 0.4f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.SLIME_SQUISH, SoundSource.HOSTILE, 2f, 0.4f);
 	}
 
 	/** Stage two. */
-	private void meatMonster(ServerWorld w) {
+	private void meatMonster(ServerLevel w) {
 		// every scrap of food in the cafeteria comes flying in and piles onto her
-		Vec3d mid = getPos().add(0, 1.2, 0);
+		Vec3 mid = position().add(0, 1.2, 0);
 		for (int i = 0; i < 40; i++) {
 			double a = random.nextDouble() * Math.PI * 2, r = 4 + random.nextDouble() * 6;
-			Vec3d from = mid.add(Math.cos(a) * r, random.nextDouble() * 3 - 1, Math.sin(a) * r);
-			Vec3d v = mid.subtract(from).multiply(0.12);
-			w.spawnParticles(new net.minecraft.particle.ItemStackParticleEffect(ParticleTypes.ITEM, new net.minecraft.item.ItemStack(
-					i % 3 == 0 ? net.minecraft.item.Items.COOKED_BEEF : i % 3 == 1 ? net.minecraft.item.Items.COOKED_PORKCHOP : net.minecraft.item.Items.COOKED_CHICKEN)),
+			Vec3 from = mid.add(Math.cos(a) * r, random.nextDouble() * 3 - 1, Math.sin(a) * r);
+			Vec3 v = mid.subtract(from).scale(0.12);
+			w.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(
+					i % 3 == 0 ? net.minecraft.world.item.Items.COOKED_BEEF : i % 3 == 1 ? net.minecraft.world.item.Items.COOKED_PORKCHOP : net.minecraft.world.item.Items.COOKED_CHICKEN)),
 					from.x, from.y, from.z, 0, v.x, v.y, v.z, 1.0);
 		}
-		dataTracker.set(MEAT, true);
+		entityData.set(MEAT, true);
 		heal(getMaxHealth() * 0.1f);
-		for (ServerPlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 48 * 48)) {
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket(5, 50, 15));
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleS2CPacket(Text.literal("STAGE 2").formatted(Formatting.RED, Formatting.BOLD)));
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.SubtitleS2CPacket(Text.literal("The Meat Monster").formatted(Formatting.GOLD)));
+		for (ServerPlayer p : w.getPlayers(p -> p.distanceToSqr(this) < 48 * 48)) {
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(5, 50, 15));
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(Component.literal("STAGE 2").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.literal("The Meat Monster").withStyle(ChatFormatting.GOLD)));
 		}
-		bossBar.setName(Text.literal("Meat Monster (Lunch Lady, stage 2)").formatted(Formatting.RED, Formatting.BOLD));
-		bossBar.setColor(BossBar.Color.RED);
-		w.spawnParticles(ParticleTypes.EXPLOSION, getX(), getY() + 1.5, getZ(), 6, 1, 1, 1, 0);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_RAVAGER_ROAR, SoundCategory.HOSTILE, 2f, 0.8f);
+		bossBar.setName(Component.literal("Meat Monster (Lunch Lady, stage 2)").withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+		bossBar.setColor(BossEvent.BossBarColor.RED);
+		w.sendParticles(ParticleTypes.EXPLOSION, getX(), getY() + 1.5, getZ(), 6, 1, 1, 1, 0);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 2f, 0.8f);
 		org.slf4j.LoggerFactory.getLogger("phantom").info("Lunch Lady became the Meat Monster (stage two)");
-		say(w, "You want to see MYSTERY MEAT?! I'll SHOW you mystery meat!", Formatting.RED, false);
+		say(w, "You want to see MYSTERY MEAT?! I'll SHOW you mystery meat!", ChatFormatting.RED, false);
 	}
 
-	private void say(ServerWorld w, String line, Formatting color, boolean actionBar) {
-		for (ServerPlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 48 * 48)) {
-			p.sendMessage(Text.literal("Chef Ghoulash: \"" + line + "\"").formatted(color, Formatting.BOLD), actionBar);
+	private void say(ServerLevel w, String line, ChatFormatting color, boolean actionBar) {
+		for (ServerPlayer p : w.getPlayers(p -> p.distanceToSqr(this) < 48 * 48)) {
+			p.displayClientMessage(Component.literal("Chef Ghoulash: \"" + line + "\"").withStyle(color, ChatFormatting.BOLD), actionBar);
 		}
 	}
 
 	/** Used by the CI test: try every move once. */
-	public void testMoves(ServerWorld w, LivingEntity target) {
+	public void testMoves(ServerLevel w, LivingEntity target) {
 		throwFood(w, target, 2);
 		barrage(w);
 		ladleSmack(w, target);
@@ -345,44 +345,44 @@ public class ChefGhoulashEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Meat", meat());
 		nbt.putBoolean("Dazed", dazed());
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
-		if (nbt.getBoolean("Meat")) dataTracker.set(MEAT, true);
-		if (nbt.getBoolean("Dazed")) dataTracker.set(DAZED, true);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
+		if (nbt.getBoolean("Meat")) entityData.set(MEAT, true);
+		if (nbt.getBoolean("Dazed")) entityData.set(DAZED, true);
 	}
 
 	@Override
-	public void onStartedTrackingBy(ServerPlayerEntity player) {
-		super.onStartedTrackingBy(player);
+	public void startSeenByPlayer(ServerPlayer player) {
+		super.startSeenByPlayer(player);
 		{ if (!showcase()) bossBar.addPlayer(player); }
 	}
 
 	@Override
-	public void onStoppedTrackingBy(ServerPlayerEntity player) {
-		super.onStoppedTrackingBy(player);
+	public void stopSeenByPlayer(ServerPlayer player) {
+		super.stopSeenByPlayer(player);
 		bossBar.removePlayer(player);
 	}
 
 	@Override
-	public boolean cannotDespawn() {
+	public boolean requiresCustomPersistence() {
 		return true;
 	}
 
 	@Override
-	protected boolean isDisallowedInPeaceful() {
+	protected boolean shouldDespawnInPeaceful() {
 		return !storyMode();
 	}
 
 	@Override
 	protected SoundEvent getAmbientSound() {
-		return SoundEvents.ENTITY_VINDICATOR_AMBIENT;
+		return SoundEvents.VINDICATOR_AMBIENT;
 	}
 
 	@Override

@@ -1,76 +1,75 @@
 package com.phantompowers;
 
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.util.UseAction;
-import net.minecraft.world.World;
-
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.level.Level;
 
 /**
  * Ecto-Clear Cream: rub it on (hold right-click) to clear up ecto acne and stop the change into the dark half-ghost.
  * Sneak + right-click someone with it to treat them instead.
  */
 public class AcneCreamItem extends Item {
-	public AcneCreamItem(Settings settings) {
+	public AcneCreamItem(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-		user.setCurrentHand(hand);
-		return TypedActionResult.consume(user.getStackInHand(hand));
+	public InteractionResultHolder<ItemStack> use(Level world, Player user, InteractionHand hand) {
+		user.startUsingItem(hand);
+		return InteractionResultHolder.consume(user.getItemInHand(hand));
 	}
 
 	@Override
-	public UseAction getUseAction(ItemStack stack) {
-		return UseAction.BRUSH;
+	public UseAnim getUseAnimation(ItemStack stack) {
+		return UseAnim.BRUSH;
 	}
 
 	@Override
-	public int getMaxUseTime(ItemStack stack, LivingEntity user) {
+	public int getUseDuration(ItemStack stack) {
 		return 32;
 	}
 
 	@Override
-	public ItemStack finishUsing(ItemStack stack, World world, LivingEntity user) {
-		if (!world.isClient && user instanceof ServerPlayerEntity p) treat(p, p, stack);
+	public ItemStack finishUsingItem(ItemStack stack, Level world, LivingEntity user) {
+		if (!world.isClientSide && user instanceof ServerPlayer p) treat(p, p, stack);
 		return stack;
 	}
 
 	@Override
-	public net.minecraft.util.ActionResult useOnEntity(ItemStack stack, PlayerEntity user, LivingEntity entity, Hand hand) {
-		if (entity instanceof ServerPlayerEntity target && user instanceof ServerPlayerEntity sp) {
+	public net.minecraft.world.InteractionResult interactLivingEntity(ItemStack stack, Player user, LivingEntity entity, InteractionHand hand) {
+		if (entity instanceof ServerPlayer target && user instanceof ServerPlayer sp) {
 			treat(sp, target, stack);
-			return net.minecraft.util.ActionResult.SUCCESS;
+			return net.minecraft.world.InteractionResult.SUCCESS;
 		}
-		return net.minecraft.util.ActionResult.PASS;
+		return net.minecraft.world.InteractionResult.PASS;
 	}
 
-	private static void treat(ServerPlayerEntity user, ServerPlayerEntity target, ItemStack stack) {
-		GhostData d = GhostState.of(target.getServer()).data(target.getUuid());
+	private static void treat(ServerPlayer user, ServerPlayer target, ItemStack stack) {
+		GhostData d = GhostState.of(target.getServer()).data(target.getUUID());
 		if (d.acneTicks <= 0) {
-			user.sendMessage(Text.literal(target == user ? "You don't have ecto acne." : target.getName().getString() + " doesn't have ecto acne.")
-					.formatted(Formatting.GRAY), true);
+			user.displayClientMessage(Component.literal(target == user ? "You don't have ecto acne." : target.getName().getString() + " doesn't have ecto acne.")
+					.withStyle(ChatFormatting.GRAY), true);
 			return;
 		}
 		DarkPowers.endAcne(target, false);
-		if (target != user) user.sendMessage(Text.literal("You cleared up " + target.getName().getString() + "'s ecto acne.").formatted(Formatting.GREEN), true);
-		stack.decrementUnlessCreative(1, user);
+		if (target != user) user.displayClientMessage(Component.literal("You cleared up " + target.getName().getString() + "'s ecto acne.").withStyle(ChatFormatting.GREEN), true);
+		com.phantompowers.compat.Stacks.consume(stack, 1, user);
 	}
 
 	@Override
-	public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.literal("Hold right-click: clear your ecto acne").formatted(Formatting.GREEN));
-		tooltip.add(Text.literal("Right-click a player: treat them").formatted(Formatting.GRAY));
-		tooltip.add(Text.literal("Stops the change into the dark half-ghost").formatted(Formatting.DARK_GRAY));
+	public void appendHoverText(ItemStack stack, @javax.annotation.Nullable net.minecraft.world.level.Level context, List<Component> tooltip, TooltipFlag type) {
+		tooltip.add(Component.literal("Hold right-click: clear your ecto acne").withStyle(ChatFormatting.GREEN));
+		tooltip.add(Component.literal("Right-click a player: treat them").withStyle(ChatFormatting.GRAY));
+		tooltip.add(Component.literal("Stops the change into the dark half-ghost").withStyle(ChatFormatting.DARK_GRAY));
 	}
 }

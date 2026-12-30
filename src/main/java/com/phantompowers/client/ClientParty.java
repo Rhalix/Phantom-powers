@@ -17,6 +17,6 @@ public final class ClientParty {
 		others = p.others();
 		leader = p.leader();
 		inviteFrom = p.inviteFrom();
-		if (net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof PartyScreen s) s.refresh();
+		if (net.minecraft.client.Minecraft.getInstance().screen instanceof PartyScreen s) s.refresh();
 	}
 }

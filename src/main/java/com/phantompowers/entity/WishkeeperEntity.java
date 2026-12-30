@@ -3,45 +3,45 @@ package com.phantompowers.entity;
 import com.phantompowers.ModEntities;
 import com.phantompowers.ModSounds;
 import com.phantompowers.PhantomMod;
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributeInstance;
-import net.minecraft.entity.attribute.EntityAttributeModifier;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.boss.BossBar;
-import net.minecraft.entity.boss.ServerBossBar;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.projectile.ShulkerBulletEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.DustParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
 import org.joml.Vector3f;
 
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ShulkerBullet;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The Wishkeeper: an ancient genie ghost (flowing black hair, jeweled headband, sky-blue silks and a curling smoke tail) who grants
@@ -49,13 +49,13 @@ import java.util.List;
  * She fires homing wish orbs, vanishes in smoke, and below half health calls up a Wish Storm
  * and grants herself one last wish.
  */
-public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
-	private static final TrackedData<Boolean> STORM = DataTracker.registerData(WishkeeperEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final DustParticleEffect GOLD = new DustParticleEffect(new Vector3f(1f, 0.82f, 0.25f), 1.4f);
-	private static final DustParticleEffect TEAL = new DustParticleEffect(new Vector3f(0.25f, 0.95f, 0.85f), 1.6f);
+public class WishkeeperEntity extends AbstractGhostEntity implements Enemy {
+	private static final EntityDataAccessor<Boolean> STORM = SynchedEntityData.defineId(WishkeeperEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final DustParticleOptions GOLD = new DustParticleOptions(new Vector3f(1f, 0.82f, 0.25f), 1.4f);
+	private static final DustParticleOptions TEAL = new DustParticleOptions(new Vector3f(0.25f, 0.95f, 0.85f), 1.6f);
 
-	private final ServerBossBar bossBar = new ServerBossBar(Text.literal("Desiree").formatted(Formatting.GOLD),
-			BossBar.Color.YELLOW, BossBar.Style.NOTCHED_10);
+	private final ServerBossEvent bossBar = new ServerBossEvent(Component.literal("Desiree").withStyle(ChatFormatting.GOLD),
+			BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.NOTCHED_10);
 	private int wishCooldown = 60;
 	private int orbCooldown = 40;
 	private int blinkCooldown = 140;
@@ -64,30 +64,30 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 	private int cast;
 	private boolean selfWish;
 
-	public WishkeeperEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public WishkeeperEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.experiencePoints = 150;
+		this.xpReward = 150;
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 260.0)
-				.add(EntityAttributes.GENERIC_ARMOR, 6.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.3)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.55)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 8.0)
-				.add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.7)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 48.0);
+				.add(Attributes.MAX_HEALTH, 260.0)
+				.add(Attributes.ARMOR, 6.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.3)
+				.add(Attributes.FLYING_SPEED, 0.55)
+				.add(Attributes.ATTACK_DAMAGE, 8.0)
+				.add(Attributes.KNOCKBACK_RESISTANCE, 0.7)
+				.add(Attributes.FOLLOW_RANGE, 48.0);
 	}
 
 	@Override
-	protected void initDataTracker(DataTracker.Builder builder) {
-		super.initDataTracker(builder);
-		builder.add(STORM, false);
+	protected void defineSynchedData() {
+		super.defineSynchedData();
+		this.entityData.define(STORM, false);
 	}
 
 	public boolean isStorm() {
-		return dataTracker.get(STORM);
+		return entityData.get(STORM);
 	}
 
 	/** 0..1, how hard she's casting right now (client animation). */
@@ -96,34 +96,34 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(1, new HostileGhostEntity.ChargeGoal(this));
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 24.0f));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, false));
+	protected void registerGoals() {
+		this.goalSelector.addGoal(1, new HostileGhostEntity.ChargeGoal(this));
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 24.0f));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
 		if (cast > 0) cast--;
-		if (getWorld().isClient) {
+		if (level().isClientSide) {
 			// Smoke trail where her tail fades away, and glittering gold
-			getWorld().addParticle(ParticleTypes.SMOKE, getX() + (random.nextDouble() - 0.5) * 0.6, getY() + 0.3,
+			level().addParticle(ParticleTypes.SMOKE, getX() + (random.nextDouble() - 0.5) * 0.6, getY() + 0.3,
 					getZ() + (random.nextDouble() - 0.5) * 0.6, 0, -0.02, 0);
 			if (random.nextInt(3) == 0) {
-				getWorld().addParticle(isStorm() ? ParticleTypes.ENCHANT : ParticleTypes.WAX_OFF, getX() + (random.nextDouble() - 0.5) * 1.5,
+				level().addParticle(isStorm() ? ParticleTypes.ENCHANT : ParticleTypes.WAX_OFF, getX() + (random.nextDouble() - 0.5) * 1.5,
 						getY() + 1 + random.nextDouble() * 2, getZ() + (random.nextDouble() - 0.5) * 1.5, 0, 0.05, 0);
 			}
 		}
 	}
 
 	@Override
-	protected void mobTick() {
-		super.mobTick();
-		bossBar.setPercent(getHealth() / getMaxHealth());
-		if (!(getWorld() instanceof ServerWorld w)) return;
+	protected void customServerAiStep() {
+		super.customServerAiStep();
+		bossBar.setProgress(getHealth() / getMaxHealth());
+		if (!(level() instanceof ServerLevel w)) return;
 		if (!isStorm() && getHealth() <= getMaxHealth() * 0.5f) wishStorm(w);
 		LivingEntity target = getTarget();
 		if (target == null || !target.isAlive()) return;
@@ -133,16 +133,16 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 			wishCooldown = (int) (130 * pace);
 			twistedWish(w, target);
 		}
-		if (--orbCooldown <= 0 && squaredDistanceTo(target) < 32 * 32) {
+		if (--orbCooldown <= 0 && distanceToSqr(target) < 32 * 32) {
 			orbCooldown = (int) (70 * pace);
 			wishOrbs(w, target);
 		}
-		if (--blinkCooldown <= 0 && (squaredDistanceTo(target) > 16 * 16 || random.nextInt(3) == 0)) {
+		if (--blinkCooldown <= 0 && (distanceToSqr(target) > 16 * 16 || random.nextInt(3) == 0)) {
 			blinkCooldown = (int) (170 * pace);
 			BossMoves.blinkBehind(w, this, target, 3.0);
-			w.spawnParticles(TEAL, getX(), getY() + 1.5, getZ(), 40, 0.6, 1, 0.6, 0.02);
+			w.sendParticles(TEAL, getX(), getY() + 1.5, getZ(), 40, 0.6, 1, 0.6, 0.02);
 		}
-		if (--sandCooldown <= 0 && squaredDistanceTo(target) < 20 * 20) {
+		if (--sandCooldown <= 0 && distanceToSqr(target) < 20 * 20) {
 			sandCooldown = (int) (200 * pace);
 			sandCyclone(w, target);
 		}
@@ -154,54 +154,54 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 			selfWish = true;
 			heal(getMaxHealth() * 0.2f);
 			say(w, "\"I wish... to be WHOLE again!\"");
-			w.spawnParticles(GOLD, getX(), getY() + 2, getZ(), 120, 1.2, 1.5, 1.2, 0.1);
-			w.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_BEACON_POWER_SELECT, SoundCategory.HOSTILE, 2.0f, 1.4f);
+			w.sendParticles(GOLD, getX(), getY() + 2, getZ(), 120, 1.2, 1.5, 1.2, 0.1);
+			w.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 2.0f, 1.4f);
 		}
 	}
 
-	private void say(ServerWorld w, String line) {
-		for (ServerPlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 48 * 48)) {
-			p.sendMessage(Text.literal("Desiree: ").formatted(Formatting.GOLD).append(Text.literal(line).formatted(Formatting.YELLOW, Formatting.ITALIC)), false);
+	private void say(ServerLevel w, String line) {
+		for (ServerPlayer p : w.getPlayers(p -> p.distanceToSqr(this) < 48 * 48)) {
+			p.displayClientMessage(Component.literal("Desiree: ").withStyle(ChatFormatting.GOLD).append(Component.literal(line).withStyle(ChatFormatting.YELLOW, ChatFormatting.ITALIC)), false);
 		}
 	}
 
 	/** She "grants" a wish to the target, twisted into a curse. */
-	public void twistedWish(ServerWorld w, LivingEntity target) {
+	public void twistedWish(ServerLevel w, LivingEntity target) {
 		cast = 20;
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_EVOKER_PREPARE_WOLOLO, SoundCategory.HOSTILE, 2.0f, 1.3f);
-		Vec3d from = getPos().add(0, getHeight() * 0.7, 0), to = target.getPos().add(0, target.getHeight() / 2, 0);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.EVOKER_PREPARE_WOLOLO, SoundSource.HOSTILE, 2.0f, 1.3f);
+		Vec3 from = position().add(0, getBbHeight() * 0.7, 0), to = target.position().add(0, target.getBbHeight() / 2, 0);
 		for (double t = 0; t < 1; t += 0.05) {
-			Vec3d p = from.lerp(to, t);
-			w.spawnParticles(GOLD, p.x, p.y + Math.sin(t * Math.PI) * 1.5, p.z, 1, 0, 0, 0, 0);
+			Vec3 p = from.lerp(to, t);
+			w.sendParticles(GOLD, p.x, p.y + Math.sin(t * Math.PI) * 1.5, p.z, 1, 0, 0, 0, 0);
 		}
 		switch (random.nextInt(5)) {
 			case 0 -> {
 				say(w, "\"You wish you could fly? Granted!\"");
-				target.addStatusEffect(new StatusEffectInstance(StatusEffects.LEVITATION, 70, 2), this);
+				target.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 70, 2), this);
 			}
 			case 1 -> {
 				say(w, "\"You wish to be strong? Then carry THIS weight!\"");
-				target.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 120, 3), this);
-				target.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 160, 1), this);
+				target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 120, 3), this);
+				target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 160, 1), this);
 			}
 			case 2 -> {
 				say(w, "\"You wish for riches? Take them ALL!\"");
-				Vec3d c = target.getPos();
+				Vec3 c = target.position();
 				for (int i = 0; i < 6; i++) {
 					final int k = i;
 					BossMoves.later(6 + i * 5, () -> {
 						if (!isAlive()) return;
-						Vec3d at = c.add(random.nextGaussian() * 2.5, 0.2, random.nextGaussian() * 2.5);
-						w.spawnParticles(new net.minecraft.particle.ItemStackParticleEffect(ParticleTypes.ITEM,
-								new net.minecraft.item.ItemStack(net.minecraft.item.Items.GOLD_NUGGET)), at.x, at.y + 2, at.z, 20, 0.5, 0.5, 0.5, 0.15);
-						w.createExplosion(this, at.x, at.y, at.z, 1.6f + k * 0.1f, World.ExplosionSourceType.NONE);
+						Vec3 at = c.add(random.nextGaussian() * 2.5, 0.2, random.nextGaussian() * 2.5);
+						w.sendParticles(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM,
+								new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_NUGGET)), at.x, at.y + 2, at.z, 20, 0.5, 0.5, 0.5, 0.15);
+						w.explode(this, at.x, at.y, at.z, 1.6f + k * 0.1f, Level.ExplosionInteraction.NONE);
 					});
 				}
 			}
 			case 3 -> {
 				say(w, "\"You wish to disappear? Now you can't see a thing!\"");
-				target.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 100, 0), this);
-				target.addStatusEffect(new StatusEffectInstance(StatusEffects.DARKNESS, 120, 0), this);
+				target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0), this);
+				target.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 120, 0), this);
 			}
 			default -> {
 				say(w, "\"You wish to be safe? Then stay in your golden cage!\"");
@@ -211,21 +211,21 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	/** Homing golden orbs that lift you into the air. */
-	public void wishOrbs(ServerWorld w, LivingEntity target) {
+	public void wishOrbs(ServerLevel w, LivingEntity target) {
 		cast = 12;
 		int n = isStorm() ? 3 : 2;
 		for (int i = 0; i < n; i++) {
-			ShulkerBulletEntity orb = new ShulkerBulletEntity(w, this, target, Direction.Axis.values()[i % 3]);
-			orb.setPosition(getX() + (i - (n - 1) / 2.0) * 1.2, getY() + getHeight() * 0.75, getZ());
-			w.spawnEntity(orb);
+			ShulkerBullet orb = new ShulkerBullet(w, this, target, Direction.Axis.values()[i % 3]);
+			orb.setPos(getX() + (i - (n - 1) / 2.0) * 1.2, getY() + getBbHeight() * 0.75, getZ());
+			w.addFreshEntity(orb);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_SHULKER_SHOOT, SoundCategory.HOSTILE, 2.0f, 0.8f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.SHULKER_SHOOT, SoundSource.HOSTILE, 2.0f, 0.8f);
 	}
 
 	/** A spinning cyclone of golden sand: blinds and blasts everyone around. */
-	public void sandCyclone(ServerWorld w, LivingEntity target) {
+	public void sandCyclone(ServerLevel w, LivingEntity target) {
 		cast = 20;
-		Vec3d c = BossMoves.ground(w, getPos());
+		Vec3 c = BossMoves.ground(w, position());
 		BossMoves.warn(w, c, 4.0, 14, 0xFFCC44);
 		for (int t = 0; t < 30; t += 2) {
 			final int tt = t;
@@ -234,55 +234,55 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 				for (int i = 0; i < 20; i++) {
 					double a = i * Math.PI * 2 / 20 + tt * 0.4;
 					double r = 1 + tt * 0.25;
-					w.spawnParticles(GOLD, getX() + Math.cos(a) * r, getY() + (i % 6) * 0.6, getZ() + Math.sin(a) * r, 1, 0, 0, 0, 0);
+					w.sendParticles(GOLD, getX() + Math.cos(a) * r, getY() + (i % 6) * 0.6, getZ() + Math.sin(a) * r, 1, 0, 0, 0, 0);
 				}
-				w.spawnParticles(new net.minecraft.particle.BlockStateParticleEffect(ParticleTypes.FALLING_DUST, Blocks.SAND.getDefaultState()),
+				w.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.SAND.defaultBlockState()),
 						getX(), getY() + 2, getZ(), 15, 3, 2, 3, 0);
 			});
 		}
 		BossMoves.later(16, () -> {
 			if (!isAlive()) return;
-			BossMoves.groundWave(w, this, BossMoves.ground(w, getPos()), isStorm() ? 11 : 8, isStorm() ? 10f : 7f, 0xFFCC44);
-			for (Entity e : w.getOtherEntities(this, getBoundingBox().expand(9), e -> e instanceof LivingEntity && !(e instanceof AbstractGhostEntity))) {
-				((LivingEntity) e).addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 50, 0), this);
+			BossMoves.groundWave(w, this, BossMoves.ground(w, position()), isStorm() ? 11 : 8, isStorm() ? 10f : 7f, 0xFFCC44);
+			for (Entity e : w.getEntities(this, getBoundingBox().inflate(9), e -> e instanceof LivingEntity && !(e instanceof AbstractGhostEntity))) {
+				((LivingEntity) e).addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 50, 0), this);
 			}
 		});
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_BREEZE_WHIRL, SoundCategory.HOSTILE, 2.0f, 0.6f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDER_DRAGON_FLAP, SoundSource.HOSTILE, 2.0f, 0.6f);
 	}
 
 	/** Wish Storm: smoky copies of herself appear to help. */
-	public void summonPhantoms(ServerWorld w, LivingEntity target) {
+	public void summonPhantoms(ServerLevel w, LivingEntity target) {
 		cast = 20;
 		for (int i = 0; i < 2; i++) {
 			HostileGhostEntity g = ModEntities.HOSTILE_GHOST.create(w);
 			if (g == null) continue;
-			g.refreshPositionAndAngles(getX() + random.nextInt(7) - 3, getY() + 1, getZ() + random.nextInt(7) - 3, 0, 0);
-			g.setCustomName(Text.literal("Wish Phantom"));
+			g.moveTo(getX() + random.nextInt(7) - 3, getY() + 1, getZ() + random.nextInt(7) - 3, 0, 0);
+			g.setCustomName(Component.literal("Wish Phantom"));
 			g.setTarget(target);
-			w.spawnEntity(g);
-			w.spawnParticles(TEAL, g.getX(), g.getY() + 1, g.getZ(), 30, 0.4, 0.8, 0.4, 0.02);
+			w.addFreshEntity(g);
+			w.sendParticles(TEAL, g.getX(), g.getY() + 1, g.getZ(), 30, 0.4, 0.8, 0.4, 0.02);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_ILLUSIONER_MIRROR_MOVE, SoundCategory.HOSTILE, 2.0f, 0.7f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ILLUSIONER_MIRROR_MOVE, SoundSource.HOSTILE, 2.0f, 0.7f);
 	}
 
-	private void wishStorm(ServerWorld w) {
-		dataTracker.set(STORM, true);
+	private void wishStorm(ServerLevel w) {
+		entityData.set(STORM, true);
 		heal(getMaxHealth() * 0.1f);
-		bossBar.setName(Text.literal("Desiree: WISH STORM").formatted(Formatting.GOLD, Formatting.BOLD));
-		bossBar.setColor(BossBar.Color.PURPLE);
-		EntityAttributeInstance speed = getAttributeInstance(EntityAttributes.GENERIC_FLYING_SPEED);
-		if (speed != null && speed.getModifier(PhantomMod.id("wish_storm")) == null) {
-			speed.addPersistentModifier(new EntityAttributeModifier(PhantomMod.id("wish_storm"), 0.2, EntityAttributeModifier.Operation.ADD_VALUE));
+		bossBar.setName(Component.literal("Desiree: WISH STORM").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+		bossBar.setColor(BossEvent.BossBarColor.PURPLE);
+		AttributeInstance speed = getAttribute(Attributes.FLYING_SPEED);
+		if (speed != null && com.phantompowers.compat.Mods.get(speed, PhantomMod.id("wish_storm")) == null) {
+			speed.addPermanentModifier(com.phantompowers.compat.Mods.make(PhantomMod.id("wish_storm"), 0.2, AttributeModifier.Operation.ADDITION));
 		}
-		w.spawnParticles(GOLD, getX(), getY() + 2, getZ(), 200, 2, 2, 2, 0.2);
-		w.spawnParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 2, getZ(), 1, 0, 0, 0, 0);
-		w.playSound(null, getX(), getY(), getZ(), ModSounds.GHOSTLY_WAIL, SoundCategory.HOSTILE, 2.5f, 1.5f);
+		w.sendParticles(GOLD, getX(), getY() + 2, getZ(), 200, 2, 2, 2, 0.2);
+		w.sendParticles(ParticleTypes.EXPLOSION_EMITTER, getX(), getY() + 2, getZ(), 1, 0, 0, 0, 0);
+		w.playSound(null, getX(), getY(), getZ(), ModSounds.GHOSTLY_WAIL, SoundSource.HOSTILE, 2.5f, 1.5f);
 		org.slf4j.LoggerFactory.getLogger("phantom").info("Desiree called up a Wish Storm (stage two)");
 		say(w, "\"Enough! I wish for a STORM!\"");
 	}
 
 	/** Used by the CI test: try every move once. */
-	public void testMoves(ServerWorld w, LivingEntity target) {
+	public void testMoves(ServerLevel w, LivingEntity target) {
 		for (int i = 0; i < 5; i++) twistedWish(w, target);
 		wishOrbs(w, target);
 		sandCyclone(w, target);
@@ -291,48 +291,48 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Storm", isStorm());
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
-		if (nbt.getBoolean("Storm")) dataTracker.set(STORM, true);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
+		if (nbt.getBoolean("Storm")) entityData.set(STORM, true);
 	}
 
 	@Override
-	public void onStartedTrackingBy(ServerPlayerEntity player) {
-		super.onStartedTrackingBy(player);
+	public void startSeenByPlayer(ServerPlayer player) {
+		super.startSeenByPlayer(player);
 		{ if (!showcase()) bossBar.addPlayer(player); }
 	}
 
 	@Override
-	public void onStoppedTrackingBy(ServerPlayerEntity player) {
-		super.onStoppedTrackingBy(player);
+	public void stopSeenByPlayer(ServerPlayer player) {
+		super.stopSeenByPlayer(player);
 		bossBar.removePlayer(player);
 	}
 
 	@Override
-	public void onDeath(DamageSource source) {
-		super.onDeath(source);
-		if (getWorld() instanceof ServerWorld w) say(w, "\"No... my wishes... all used up...\"");
+	public void die(DamageSource source) {
+		super.die(source);
+		if (level() instanceof ServerLevel w) say(w, "\"No... my wishes... all used up...\"");
 	}
 
 	@Override
-	public boolean cannotDespawn() {
+	public boolean requiresCustomPersistence() {
 		return true;
 	}
 
 	@Override
-	protected boolean isDisallowedInPeaceful() {
+	protected boolean shouldDespawnInPeaceful() {
 		return true;
 	}
 
 	@Override
 	protected SoundEvent getAmbientSound() {
-		return SoundEvents.ENTITY_EVOKER_AMBIENT;
+		return SoundEvents.EVOKER_AMBIENT;
 	}
 
 	@Override
@@ -346,7 +346,7 @@ public class WishkeeperEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	public float getSoundPitch() {
+	public float getVoicePitch() {
 		return 1.35f;
 	}
 }

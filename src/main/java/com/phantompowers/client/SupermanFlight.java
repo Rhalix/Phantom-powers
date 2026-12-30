@@ -1,14 +1,13 @@
 package com.phantompowers.client;
 
 import com.phantompowers.GhostFlags;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.MathHelper;
-
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 
 /**
  * Flying fast in ghost form, you level out like Superman: body stretched along your flight path,
@@ -19,32 +18,32 @@ public final class SupermanFlight {
 
 	private SupermanFlight() {}
 
-	public static boolean flying(PlayerEntity p) {
-		if (GhostFlags.CLIENT_GHOSTS.isEmpty() || !GhostFlags.CLIENT_GHOSTS.contains(p.getUuid())) return false;
-		if (p.hasVehicle() || p.isFallFlying()) return false;
-		return p.isMainPlayer() ? p.getAbilities().flying : GhostFlags.CLIENT_FLYING.contains(p.getUuid());
+	public static boolean flying(Player p) {
+		if (GhostFlags.CLIENT_GHOSTS.isEmpty() || !GhostFlags.CLIENT_GHOSTS.contains(p.getUUID())) return false;
+		if (p.isPassenger() || p.isFallFlying()) return false;
+		return p.isLocalPlayer() ? p.getAbilities().flying : GhostFlags.CLIENT_FLYING.contains(p.getUUID());
 	}
 
-	public static void tick(MinecraftClient mc) {
-		if (mc.world == null) {
+	public static void tick(Minecraft mc) {
+		if (mc.level == null) {
 			LEAN.clear();
 			return;
 		}
-		for (PlayerEntity p : mc.world.getPlayers()) {
-			float[] l = LEAN.computeIfAbsent(p.getUuid(), k -> new float[2]);
-			double dx = p.getX() - p.prevX, dz = p.getZ() - p.prevZ, dy = p.getY() - p.prevY;
+		for (Player p : mc.level.players()) {
+			float[] l = LEAN.computeIfAbsent(p.getUUID(), k -> new float[2]);
+			double dx = p.getX() - p.xo, dz = p.getZ() - p.zo, dy = p.getY() - p.yo;
 			double speed = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.5);
 			float target = flying(p) && speed > 0.14 ? 1f : 0f;
 			l[0] = l[1];
 			l[1] += (target - l[1]) * (target > l[1] ? 0.18f : 0.25f);
 			if (l[1] < 0.001f && target == 0f) l[1] = 0f;
 		}
-		LEAN.keySet().removeIf(id -> mc.world.getPlayerByUuid(id) == null);
+		LEAN.keySet().removeIf(id -> mc.level.getPlayerByUUID(id) == null);
 	}
 
 	/** 0 = upright, 1 = fully stretched out. */
 	public static float lean(Entity e, float tickDelta) {
-		float[] l = LEAN.get(e.getUuid());
-		return l == null ? 0f : MathHelper.lerp(tickDelta, l[0], l[1]);
+		float[] l = LEAN.get(e.getUUID());
+		return l == null ? 0f : Mth.lerp(tickDelta, l[0], l[1]);
 	}
 }

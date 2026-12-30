@@ -2,54 +2,54 @@ package com.phantompowers.world;
 
 import com.mojang.serialization.Codec;
 import com.phantompowers.ModBlocks;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.DoorBlock;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.random.Random;
-import net.minecraft.world.StructureWorldAccess;
-import net.minecraft.world.gen.feature.DefaultFeatureConfig;
-import net.minecraft.world.gen.feature.Feature;
-import net.minecraft.world.gen.feature.util.FeatureContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /** The floating doors drifting around the Ghost Zone, each on a little chunk of ecto rock. */
-public class FloatingDoorFeature extends Feature<DefaultFeatureConfig> {
-	public FloatingDoorFeature(Codec<DefaultFeatureConfig> codec) {
+public class FloatingDoorFeature extends Feature<NoneFeatureConfiguration> {
+	public FloatingDoorFeature(Codec<NoneFeatureConfiguration> codec) {
 		super(codec);
 	}
 
 	@Override
-	public boolean generate(FeatureContext<DefaultFeatureConfig> context) {
-		StructureWorldAccess world = context.getWorld();
-		BlockPos origin = context.getOrigin();
-		Random random = context.getRandom();
+	public boolean place(FeaturePlaceContext<NoneFeatureConfiguration> context) {
+		WorldGenLevel world = context.level();
+		BlockPos origin = context.origin();
+		RandomSource random = context.random();
 
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
 				for (int dy = -3; dy <= 2; dy++) {
-					if (!world.isAir(origin.add(dx, dy, dz))) return false;
+					if (!world.isEmptyBlock(origin.offset(dx, dy, dz))) return false;
 				}
 			}
 		}
 
-		Direction facing = Direction.Type.HORIZONTAL.random(random);
+		Direction facing = Direction.Plane.HORIZONTAL.getRandomDirection(random);
 		Block door = random.nextBoolean() ? Blocks.CRIMSON_DOOR : Blocks.WARPED_DOOR;
-		BlockState lower = door.getDefaultState().with(DoorBlock.FACING, facing).with(DoorBlock.HALF, DoubleBlockHalf.LOWER);
-		BlockState upper = lower.with(DoorBlock.HALF, DoubleBlockHalf.UPPER);
+		BlockState lower = door.defaultBlockState().setValue(DoorBlock.FACING, facing).setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER);
+		BlockState upper = lower.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER);
 
 		// A small floating rock to stand on in front of the door
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dz = -1; dz <= 1; dz++) {
-				world.setBlockState(origin.add(dx, -1, dz), ModBlocks.ECTO_GRASS.getDefaultState(), Block.NOTIFY_LISTENERS);
-				if (random.nextInt(3) != 0) world.setBlockState(origin.add(dx, -2, dz), ModBlocks.ECTO_STONE.getDefaultState(), Block.NOTIFY_LISTENERS);
+				world.setBlock(origin.offset(dx, -1, dz), ModBlocks.ECTO_GRASS.defaultBlockState(), Block.UPDATE_CLIENTS);
+				if (random.nextInt(3) != 0) world.setBlock(origin.offset(dx, -2, dz), ModBlocks.ECTO_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
 			}
 		}
-		if (random.nextBoolean()) world.setBlockState(origin.down(3), ModBlocks.ECTO_STONE.getDefaultState(), Block.NOTIFY_LISTENERS);
-		world.setBlockState(origin, lower, Block.NOTIFY_LISTENERS);
-		world.setBlockState(origin.up(), upper, Block.NOTIFY_LISTENERS);
+		if (random.nextBoolean()) world.setBlock(origin.below(3), ModBlocks.ECTO_STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+		world.setBlock(origin, lower, Block.UPDATE_CLIENTS);
+		world.setBlock(origin.above(), upper, Block.UPDATE_CLIENTS);
 		return true;
 	}
 }

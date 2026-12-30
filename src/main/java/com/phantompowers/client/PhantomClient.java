@@ -1,5 +1,6 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.phantompowers.GhostFlags;
 import com.phantompowers.GhostPowers;
 import com.phantompowers.ModBlocks;
@@ -12,58 +13,57 @@ import com.phantompowers.network.GhostSensePayload;
 import com.phantompowers.network.RingPayload;
 import com.phantompowers.network.SkillPayload;
 import com.phantompowers.network.SyncPayload;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.DimensionRenderingRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
-import net.minecraft.client.render.entity.FlyingItemEntityRenderer;
-import net.minecraft.client.render.entity.PlayerEntityRenderer;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
-import net.minecraft.client.gui.screen.ingame.InventoryScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
+import com.phantompowers.compat.ClientModInitializer;
+import com.phantompowers.compat.BlockRenderLayerMap;
+import com.phantompowers.compat.ClientTickEvents;
+import com.phantompowers.compat.KeyBindingHelper;
+import com.phantompowers.compat.ClientPlayConnectionEvents;
+import com.phantompowers.compat.ClientPlayNetworking;
+import com.phantompowers.compat.DimensionRenderingRegistry;
+import com.phantompowers.compat.EntityModelLayerRegistry;
+import com.phantompowers.compat.EntityRendererRegistry;
+import com.phantompowers.compat.HudRenderCallback;
+import com.phantompowers.compat.LivingEntityFeatureRendererRegistrationCallback;
+import com.phantompowers.compat.WorldRenderEvents;
+import com.phantompowers.compat.ScreenEvents;
+import com.phantompowers.compat.Screens;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 public class PhantomClient implements ClientModInitializer {
 	public static final String CATEGORY = "key.category.phantom";
 
-	public static KeyBinding LOCK_ON;
-	public static KeyBinding TRANSFORM;
-	public static KeyBinding BLAST;
-	public static KeyBinding INTANGIBLE;
-	public static KeyBinding POSSESS;
-	public static KeyBinding WAIL;
-	public static KeyBinding TORNADO;
-	public static KeyBinding INVISIBLE;
-	public static KeyBinding SKILLS;
-	public static KeyBinding SUIT;
-	public static KeyBinding FROST;
-	public static KeyBinding FISTS;
-	public static KeyBinding SHIELD;
-	public static KeyBinding DUPLICATE;
-	public static KeyBinding CONSTRUCT;
-	public static KeyBinding SPIN;
-	public static KeyBinding STINGER;
-	public static KeyBinding ABSORB;
-	public static KeyBinding RADAR;
-	public static KeyBinding CANNON;
-	public static final KeyBinding[] SLOT = new KeyBinding[4];
-	public static KeyBinding MENU;
+	public static KeyMapping LOCK_ON;
+	public static KeyMapping TRANSFORM;
+	public static KeyMapping BLAST;
+	public static KeyMapping INTANGIBLE;
+	public static KeyMapping POSSESS;
+	public static KeyMapping WAIL;
+	public static KeyMapping TORNADO;
+	public static KeyMapping INVISIBLE;
+	public static KeyMapping SKILLS;
+	public static KeyMapping SUIT;
+	public static KeyMapping FROST;
+	public static KeyMapping FISTS;
+	public static KeyMapping SHIELD;
+	public static KeyMapping DUPLICATE;
+	public static KeyMapping CONSTRUCT;
+	public static KeyMapping SPIN;
+	public static KeyMapping STINGER;
+	public static KeyMapping ABSORB;
+	public static KeyMapping RADAR;
+	public static KeyMapping CANNON;
+	public static final KeyMapping[] SLOT = new KeyMapping[4];
+	public static KeyMapping MENU;
 	private static final boolean[] slotHeld = new boolean[4];
 	private static final int[] slotAction = {-1, -1, -1, -1};
-	public static KeyBinding CANNON_MODE;
+	public static KeyMapping CANNON_MODE;
 
 	private static final int[] PRESS = {GhostPowers.A_BLAST, GhostPowers.A_INTANGIBLE, GhostPowers.A_POSSESS, GhostPowers.A_WAIL, GhostPowers.A_TORNADO,
 			GhostPowers.A_INVISIBLE, GhostPowers.A_FROST, GhostPowers.A_FISTS, GhostPowers.A_SHIELD, GhostPowers.A_DUPLICATE, GhostPowers.A_CONSTRUCT,
@@ -77,38 +77,38 @@ public class PhantomClient implements ClientModInitializer {
 	 * Old per-power keys that sit on the same key as a Power Slot (R, G, H, B from before slots existed) are
 	 * unbound once, so the slot gets the key. They can still be bound to something else in Controls.
 	 */
-	private static void fixConflicts(net.minecraft.client.MinecraftClient client) {
+	private static void fixConflicts(net.minecraft.client.Minecraft client) {
 		if (conflictsFixed) return;
 		conflictsFixed = true;
 		boolean changed = false;
-		KeyBinding[] old = {BLAST, INTANGIBLE, POSSESS, WAIL, TORNADO, INVISIBLE, FROST, FISTS, SHIELD, DUPLICATE, CONSTRUCT, SPIN, STINGER, ABSORB, CANNON, CANNON_MODE};
-		for (KeyBinding k : old) {
+		KeyMapping[] old = {BLAST, INTANGIBLE, POSSESS, WAIL, TORNADO, INVISIBLE, FROST, FISTS, SHIELD, DUPLICATE, CONSTRUCT, SPIN, STINGER, ABSORB, CANNON, CANNON_MODE};
+		for (KeyMapping k : old) {
 			if (k.isUnbound()) continue;
-			for (KeyBinding sl : SLOT) {
-				if (sl.equals(k)) {
-					k.setBoundKey(InputUtil.UNKNOWN_KEY);
+			for (KeyMapping sl : SLOT) {
+				if (sl.same(k)) {
+					k.setKey(InputConstants.UNKNOWN);
 					changed = true;
 				}
 			}
 		}
-		if (MENU.equals(STINGER) && !STINGER.isUnbound()) { STINGER.setBoundKey(InputUtil.UNKNOWN_KEY); changed = true; }
+		if (MENU.same(STINGER) && !STINGER.isUnbound()) { STINGER.setKey(InputConstants.UNKNOWN); changed = true; }
 		if (changed) {
-			KeyBinding.updateKeysByCode();
-			client.options.write();
+			KeyMapping.resetMapping();
+			client.options.save();
 		}
 	}
 
 	/** A per-power key that's bound to the same key as a Power Slot is ignored (the slot wins). */
-	private static boolean shadowed(KeyBinding k) {
+	private static boolean shadowed(KeyMapping k) {
 		if (k.isUnbound()) return false;
-		for (KeyBinding s : SLOT) if (s != null && s.equals(k)) return true;
+		for (KeyMapping s : SLOT) if (s != null && s.same(k)) return true;
 		return false;
 	}
 
 	/** Key that triggers each skill, in skill order (used by the HUD and skills screen): its Power Slot, or its own key. */
-	public static KeyBinding[] skillKeys() {
-		KeyBinding[] own = {BLAST, INTANGIBLE, POSSESS, WAIL, TORNADO, INVISIBLE, FROST, FISTS, SHIELD, DUPLICATE, CONSTRUCT, SPIN, STINGER, ABSORB};
-		KeyBinding[] out = own.clone();
+	public static KeyMapping[] skillKeys() {
+		KeyMapping[] own = {BLAST, INTANGIBLE, POSSESS, WAIL, TORNADO, INVISIBLE, FROST, FISTS, SHIELD, DUPLICATE, CONSTRUCT, SPIN, STINGER, ABSORB};
+		KeyMapping[] out = own.clone();
 		for (int i = 0; i < 4; i++) {
 			int sk = ClientSlots.slots[i];
 			if (sk >= 0 && sk < out.length) out[sk] = SLOT[i];
@@ -117,7 +117,7 @@ public class PhantomClient implements ClientModInitializer {
 	}
 
 	/** Key for a hunter gadget (its slot). */
-	public static KeyBinding gadgetKey(int gadget) {
+	public static KeyMapping gadgetKey(int gadget) {
 		for (int i = 0; i < 4; i++) if (ClientSlots.gadgets[i] == gadget) return SLOT[i];
 		return SLOT[0];
 	}
@@ -188,38 +188,38 @@ public class PhantomClient implements ClientModInitializer {
 			fixConflicts(client);
 
 			// V: tap = quick change, hold = transformation cutscene
-			while (TRANSFORM.wasPressed()) { }
-			if (TRANSFORM.isPressed()) {
+			while (TRANSFORM.consumeClick()) { }
+			if (TRANSFORM.isDown()) {
 				transformHeld++;
 				if (transformHeld == HOLD_TICKS) send(GhostPowers.A_TRANSFORM_CUTSCENE);
 			} else {
 				if (transformHeld > 0 && transformHeld < HOLD_TICKS) send(GhostPowers.A_TRANSFORM);
 				transformHeld = 0;
 			}
-			while (BLAST.wasPressed() && !shadowed(BLAST)) send(GhostPowers.A_BLAST);
+			while (BLAST.consumeClick() && !shadowed(BLAST)) send(GhostPowers.A_BLAST);
 			// R released: fire the wrist missiles you were aiming
-			boolean blastNow = BLAST.isPressed() && !shadowed(BLAST);
+			boolean blastNow = BLAST.isDown() && !shadowed(BLAST);
 			if (blastHeld && !blastNow) send(GhostPowers.A_BLAST_RELEASE);
 			blastHeld = blastNow;
-			while (INTANGIBLE.wasPressed() && !shadowed(INTANGIBLE)) send(GhostPowers.A_INTANGIBLE);
-			while (POSSESS.wasPressed() && !shadowed(POSSESS)) send(GhostPowers.A_POSSESS);
-			while (WAIL.wasPressed() && !shadowed(WAIL)) send(GhostPowers.A_WAIL);
+			while (INTANGIBLE.consumeClick() && !shadowed(INTANGIBLE)) send(GhostPowers.A_INTANGIBLE);
+			while (POSSESS.consumeClick() && !shadowed(POSSESS)) send(GhostPowers.A_POSSESS);
+			while (WAIL.consumeClick() && !shadowed(WAIL)) send(GhostPowers.A_WAIL);
 			// Spamming jump fights a Thermos pulling you in
-			boolean jumpNow = client.options.jumpKey.isPressed();
-			if (jumpNow && !jumpHeld && ClientGhost.powers && client.currentScreen == null) send(GhostPowers.A_STRUGGLE);
+			boolean jumpNow = client.options.keyJump.isDown();
+			if (jumpNow && !jumpHeld && ClientGhost.powers && client.screen == null) send(GhostPowers.A_STRUGGLE);
 			jumpHeld = jumpNow;
 			// Z: hold to keep breathing frost
-			while (FROST.wasPressed() && !shadowed(FROST)) send(GhostPowers.A_FROST);
-			boolean frostNow = FROST.isPressed() && !shadowed(FROST);
+			while (FROST.consumeClick() && !shadowed(FROST)) send(GhostPowers.A_FROST);
+			boolean frostNow = FROST.isDown() && !shadowed(FROST);
 			if (frostHeld && !frostNow) send(GhostPowers.A_FROST_RELEASE);
 			frostHeld = frostNow;
-			boolean wailNow = WAIL.isPressed() && !shadowed(WAIL);
+			boolean wailNow = WAIL.isDown() && !shadowed(WAIL);
 			if (wailHeld && !wailNow) send(GhostPowers.A_WAIL_RELEASE);
 			wailHeld = wailNow;
 
 			// U: tap = suit on/off, hold = suit-up cutscene
-			while (SUIT.wasPressed()) { }
-			if (SUIT.isPressed()) {
+			while (SUIT.consumeClick()) { }
+			if (SUIT.isDown()) {
 				suitHeld++;
 				if (suitHeld == HOLD_TICKS) send(GhostPowers.A_SUIT_CUTSCENE);
 			} else {
@@ -229,73 +229,73 @@ public class PhantomClient implements ClientModInitializer {
 
 			// Rev's ghost bike: sprint = nitro, jump = hop
 			boolean onBike = client.player.getVehicle() instanceof com.phantompowers.entity.GhostBikeEntity;
-			com.phantompowers.entity.GhostBikeEntity.clientNitro = onBike && client.options.sprintKey.isPressed();
-			com.phantompowers.entity.GhostBikeEntity.clientHop = onBike && client.options.jumpKey.isPressed();
+			com.phantompowers.entity.GhostBikeEntity.clientNitro = onBike && client.options.keySprint.isDown();
+			com.phantompowers.entity.GhostBikeEntity.clientHop = onBike && client.options.keyJump.isDown();
 			// Sprint on the Hover Glider = afterburners
-			GliderEntity.clientBoost = client.options.sprintKey.isPressed() && client.player.getVehicle() instanceof GliderEntity;
+			GliderEntity.clientBoost = client.options.keySprint.isDown() && client.player.getVehicle() instanceof GliderEntity;
 			// Right-click on the Hover Glider fires its lasers
-			if (client.player.getVehicle() instanceof GliderEntity && client.options.useKey.isPressed() && client.currentScreen == null) {
+			if (client.player.getVehicle() instanceof GliderEntity && client.options.keyUse.isDown() && client.screen == null) {
 				if (fireDelay <= 0) {
 					send(GhostPowers.A_GLIDER_FIRE);
 					fireDelay = 6;
 				}
 			}
-			if (client.player.getVehicle() instanceof com.phantompowers.entity.SkimmerEntity && client.options.useKey.isPressed() && client.currentScreen == null) {
+			if (client.player.getVehicle() instanceof com.phantompowers.entity.SkimmerEntity && client.options.keyUse.isDown() && client.screen == null) {
 				if (fireDelay <= 0) {
 					send(GhostPowers.A_SKIMMER_FIRE);
 					fireDelay = 5;
 				}
 			}
 			if (fireDelay > 0) fireDelay--;
-			while (TORNADO.wasPressed() && !shadowed(TORNADO)) send(GhostPowers.A_TORNADO);
-			while (INVISIBLE.wasPressed() && !shadowed(INVISIBLE)) send(GhostPowers.A_INVISIBLE);
-			while (FISTS.wasPressed() && !shadowed(FISTS)) send(GhostPowers.A_FISTS);
+			while (TORNADO.consumeClick() && !shadowed(TORNADO)) send(GhostPowers.A_TORNADO);
+			while (INVISIBLE.consumeClick() && !shadowed(INVISIBLE)) send(GhostPowers.A_INVISIBLE);
+			while (FISTS.consumeClick() && !shadowed(FISTS)) send(GhostPowers.A_FISTS);
 			// Y: hold to keep the Ecto Shield up
-			while (SHIELD.wasPressed() && !shadowed(SHIELD)) send(GhostPowers.A_SHIELD);
-			while (DUPLICATE.wasPressed() && !shadowed(DUPLICATE)) send(GhostPowers.A_DUPLICATE);
-			while (CONSTRUCT.wasPressed() && !shadowed(CONSTRUCT)) send(GhostPowers.A_CONSTRUCT);
-			while (SPIN.wasPressed() && !shadowed(SPIN)) send(GhostPowers.A_SPIN);
-			while (STINGER.wasPressed() && !shadowed(STINGER)) send(GhostPowers.A_STINGER);
-			while (ABSORB.wasPressed() && !shadowed(ABSORB)) send(GhostPowers.A_ABSORB);
-			while (RADAR.wasPressed()) RadarSettings.cycle();
-			while (CANNON.wasPressed() && !shadowed(CANNON)) send(client.player.isSneaking() ? GhostPowers.A_CANNON_STOW : GhostPowers.A_CANNON);
-			while (CANNON_MODE.wasPressed() && !shadowed(CANNON_MODE)) send(GhostPowers.A_CANNON_MODE);
-			boolean shieldNow = SHIELD.isPressed() && !shadowed(SHIELD);
+			while (SHIELD.consumeClick() && !shadowed(SHIELD)) send(GhostPowers.A_SHIELD);
+			while (DUPLICATE.consumeClick() && !shadowed(DUPLICATE)) send(GhostPowers.A_DUPLICATE);
+			while (CONSTRUCT.consumeClick() && !shadowed(CONSTRUCT)) send(GhostPowers.A_CONSTRUCT);
+			while (SPIN.consumeClick() && !shadowed(SPIN)) send(GhostPowers.A_SPIN);
+			while (STINGER.consumeClick() && !shadowed(STINGER)) send(GhostPowers.A_STINGER);
+			while (ABSORB.consumeClick() && !shadowed(ABSORB)) send(GhostPowers.A_ABSORB);
+			while (RADAR.consumeClick()) RadarSettings.cycle();
+			while (CANNON.consumeClick() && !shadowed(CANNON)) send(client.player.isShiftKeyDown() ? GhostPowers.A_CANNON_STOW : GhostPowers.A_CANNON);
+			while (CANNON_MODE.consumeClick() && !shadowed(CANNON_MODE)) send(GhostPowers.A_CANNON_MODE);
+			boolean shieldNow = SHIELD.isDown() && !shadowed(SHIELD);
 			if (shieldHeld && !shieldNow) send(GhostPowers.A_SHIELD_RELEASE);
 			shieldHeld = shieldNow;
-			while (SKILLS.wasPressed()) client.setScreen(new GhostSkillsScreen(null));
-			while (LOCK_ON.wasPressed()) LockOn.toggle(client);
+			while (SKILLS.consumeClick()) client.setScreen(new GhostSkillsScreen(null));
+			while (LOCK_ON.consumeClick()) LockOn.toggle(client);
 			LockOn.tick(client);
 
 			// Letting go of G lets go of whatever you were holding intangible
-			boolean held = INTANGIBLE.isPressed() && !shadowed(INTANGIBLE);
+			boolean held = INTANGIBLE.isDown() && !shadowed(INTANGIBLE);
 			if (intangibleHeld && !held) send(GhostPowers.A_INTANGIBLE_RELEASE);
 			intangibleHeld = held;
 
 			// Power Slots 1-4: the powers you put in them (or your suit gadgets while you're a suited-up hunter)
-			while (MENU.wasPressed()) client.setScreen(new PhantomMenuScreen());
-			boolean hunter = GhostFlags.CLIENT_SUITED.contains(client.player.getUuid()) && !GhostFlags.CLIENT_GHOSTS.contains(client.player.getUuid());
+			while (MENU.consumeClick()) client.setScreen(new PhantomMenuScreen());
+			boolean hunter = GhostFlags.CLIENT_SUITED.contains(client.player.getUUID()) && !GhostFlags.CLIENT_GHOSTS.contains(client.player.getUUID());
 			for (int i = 0; i < 4; i++) {
-				while (SLOT[i].wasPressed()) {
+				while (SLOT[i].consumeClick()) {
 					if (hunter) {
 						int g = ClientSlots.gadgets[i];
 						slotAction[i] = g == com.phantompowers.Slots.G_MISSILES ? GhostPowers.A_BLAST_RELEASE : -1;
 						if (g == com.phantompowers.Slots.G_MISSILES) send(GhostPowers.A_BLAST);
-						else if (g == com.phantompowers.Slots.G_CANNONS) send(client.player.isSneaking() ? GhostPowers.A_CANNON_STOW : GhostPowers.A_CANNON);
+						else if (g == com.phantompowers.Slots.G_CANNONS) send(client.player.isShiftKeyDown() ? GhostPowers.A_CANNON_STOW : GhostPowers.A_CANNON);
 						else if (g == com.phantompowers.Slots.G_CANNON_MODE) send(GhostPowers.A_CANNON_MODE);
 						else if (g == com.phantompowers.Slots.G_RADAR) RadarSettings.cycle();
 					} else {
 						int skill = ClientSlots.slots[i];
 						if (skill < 0) {
-							client.player.sendMessage(net.minecraft.text.Text.literal("Power Slot " + (i + 1) + " is empty. Put a power in it from the Phantom Menu ("
-									+ keyName(MENU) + ").").formatted(net.minecraft.util.Formatting.GRAY), true);
+							client.player.displayClientMessage(net.minecraft.network.chat.Component.literal("Power Slot " + (i + 1) + " is empty. Put a power in it from the Phantom Menu ("
+									+ keyName(MENU) + ").").withStyle(net.minecraft.ChatFormatting.GRAY), true);
 							continue;
 						}
 						send(PRESS[skill]);
 						slotAction[i] = RELEASE[skill];
 					}
 				}
-				boolean down = SLOT[i].isPressed();
+				boolean down = SLOT[i].isDown();
 				if (slotHeld[i] && !down && slotAction[i] >= 0) {
 					send(slotAction[i]);
 					slotAction[i] = -1;
@@ -353,7 +353,7 @@ public class PhantomClient implements ClientModInitializer {
 		EntityModelLayerRegistry.registerModelLayer(GliderModel.LAYER, GliderModel::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(SkimmerModel.LAYER, SkimmerModel::getTexturedModelData);
 		EntityRendererRegistry.register(ModEntities.SKIMMER, SkimmerRenderer::new);
-		EntityRendererRegistry.register(ModEntities.SEAT, net.minecraft.client.render.entity.EmptyEntityRenderer::new);
+		EntityRendererRegistry.register(ModEntities.SEAT, net.minecraft.client.renderer.entity.NoopRenderer::new);
 		com.phantompowers.entity.SkimmerEntity.sendAction = PhantomClient::send;
 		EntityRendererRegistry.register(ModEntities.GLIDER, GliderRenderer::new);
 		EntityModelLayerRegistry.registerModelLayer(CrateKingModel.LAYER, CrateKingModel::getTexturedModelData);
@@ -385,26 +385,26 @@ public class PhantomClient implements ClientModInitializer {
 		EntityModelLayerRegistry.registerModelLayer(PlayerCloneRenderer.HUMAN_F, PlayerCloneRenderer::humanFemale);
 		EntityModelLayerRegistry.registerModelLayer(PlayerCloneRenderer.HUMAN_M, PlayerCloneRenderer::humanMale);
 		EntityRendererRegistry.register(ModEntities.PLAYER_CLONE, PlayerCloneRenderer::new);
-		com.phantompowers.HunterWorkbenchBlock.openScreen = pos -> net.minecraft.client.MinecraftClient.getInstance().setScreen(new WorkbenchScreen(pos));
+		com.phantompowers.HunterWorkbenchBlock.openScreen = pos -> net.minecraft.client.Minecraft.getInstance().setScreen(new WorkbenchScreen(pos));
 		PaintTextures.init();
-		net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry.INSTANCE.register(com.phantompowers.ModItems.ECTO_SWORD, new EctoSwordRenderer());
+		com.phantompowers.compat.BuiltinItemRendererRegistry.INSTANCE.register(com.phantompowers.ModItems.ECTO_SWORD, new EctoSwordRenderer());
 		// painted hunter gear: the paintable parts of each model are tinted with the item's paint colour
-		net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register((stack, tint) -> tint != 0 ? -1
+		com.phantompowers.compat.ColorProviderRegistry.ITEM.register((stack, tint) -> tint != 0 ? -1
 				: 0xFF000000 | (com.phantompowers.HunterPaint.paint(stack) >= 0 ? com.phantompowers.HunterPaint.paint(stack)
-				: stack.isOf(com.phantompowers.ModItems.ECTO_LAUNCHER) ? 0x9CA4B6 : stack.isOf(com.phantompowers.ModItems.THERMOS) ? 0xDFE6F0 : 0xE2E8F2),
+				: stack.is(com.phantompowers.ModItems.ECTO_LAUNCHER) ? 0x9CA4B6 : stack.is(com.phantompowers.ModItems.THERMOS) ? 0xDFE6F0 : 0xE2E8F2),
 				com.phantompowers.ModItems.GHOST_BLASTER, com.phantompowers.ModItems.ECTO_LAUNCHER, com.phantompowers.ModItems.THERMOS);
-		net.fabricmc.fabric.api.client.rendering.v1.ColorProviderRegistry.ITEM.register((stack, tint) -> tint != 1 ? -1
+		com.phantompowers.compat.ColorProviderRegistry.ITEM.register((stack, tint) -> tint != 1 ? -1
 				: 0xFF000000 | (com.phantompowers.HunterPaint.paint(stack) >= 0 ? com.phantompowers.HunterPaint.paint(stack)
-				: stack.isOf(com.phantompowers.ModItems.HOVER_GLIDER) ? 0x656B79 : 0x43444F),
+				: stack.is(com.phantompowers.ModItems.HOVER_GLIDER) ? 0x656B79 : 0x43444F),
 				com.phantompowers.ModItems.HOVER_GLIDER, com.phantompowers.ModItems.HUNTER_SUIT);
-		net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, tctx, ttype, lines) -> {
+		com.phantompowers.compat.ItemTooltipCallback.EVENT.register((stack, tctx, ttype, lines) -> {
 			if (com.phantompowers.HunterPaint.paintable(stack) && com.phantompowers.HunterPaint.paint(stack) >= 0)
-				lines.add(net.minecraft.text.Text.literal("Paint: " + String.format("#%06X", com.phantompowers.HunterPaint.paint(stack))).withColor(com.phantompowers.HunterPaint.paint(stack)));
+				lines.add(net.minecraft.network.chat.Component.literal("Paint: " + String.format("#%06X", com.phantompowers.HunterPaint.paint(stack))).withStyle(st -> st.withColor(com.phantompowers.HunterPaint.paint(stack))));
 			if (com.phantompowers.HunterPaint.upgradable(stack) && com.phantompowers.HunterPaint.tier(stack) > 0)
-				lines.add(net.minecraft.text.Text.literal("Upgrade level " + com.phantompowers.HunterPaint.tier(stack)).formatted(net.minecraft.util.Formatting.AQUA));
+				lines.add(net.minecraft.network.chat.Component.literal("Upgrade level " + com.phantompowers.HunterPaint.tier(stack)).withStyle(net.minecraft.ChatFormatting.AQUA));
 		});
-		com.phantompowers.CloningPodBlock.openChoice = pos -> net.minecraft.client.MinecraftClient.getInstance().setScreen(new CloneChoiceScreen(pos));
-		BlockRenderLayerMap.INSTANCE.putBlock(com.phantompowers.ModBlocks.CLONING_POD, RenderLayer.getTranslucent());
+		com.phantompowers.CloningPodBlock.openChoice = pos -> net.minecraft.client.Minecraft.getInstance().setScreen(new CloneChoiceScreen(pos));
+		BlockRenderLayerMap.INSTANCE.putBlock(com.phantompowers.ModBlocks.CLONING_POD, RenderType.translucent());
 		EntityModelLayerRegistry.registerModelLayer(WalkerModel.GHOUL, WalkerModel::ghoul);
 		EntityModelLayerRegistry.registerModelLayer(WalkerModel.KNIGHT, WalkerModel::specterKnight);
 		EntityModelLayerRegistry.registerModelLayer(WalkerModel.SOUL, WalkerModel::lostSoul);
@@ -418,8 +418,8 @@ public class PhantomClient implements ClientModInitializer {
 		EntityModelLayerRegistry.registerModelLayer(CannonFeature.LAYER, CannonFeature::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(AcneFeature.LAYER, AcneFeature::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(WristGadgetFeature.LAYER, WristGadgetFeature::getTexturedModelData);
-		EntityRendererRegistry.register(ModEntities.CRATE_PROJECTILE, ctx -> new FlyingItemEntityRenderer<>(ctx, 1.6f, false));
-		EntityRendererRegistry.register(ModEntities.FOOD_PROJECTILE, ctx -> new FlyingItemEntityRenderer<>(ctx, 1.2f, false));
+		EntityRendererRegistry.register(ModEntities.CRATE_PROJECTILE, ctx -> new ThrownItemRenderer<>(ctx, 1.6f, false));
+		EntityRendererRegistry.register(ModEntities.FOOD_PROJECTILE, ctx -> new ThrownItemRenderer<>(ctx, 1.2f, false));
 		EntityModelLayerRegistry.registerModelLayer(ChefModel.LAYER, ChefModel::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(ChefMeatModel.LAYER, ChefMeatModel::getTexturedModelData);
 		EntityRendererRegistry.register(ModEntities.CHEF_GHOULASH, ChefRenderer::new);
@@ -428,7 +428,7 @@ public class PhantomClient implements ClientModInitializer {
 		EntityRendererRegistry.register(ModEntities.TOWNSPERSON, TownspersonRenderer::new);
 		EntityModelLayerRegistry.registerModelLayer(CollectorModel.LAYER, CollectorModel::getTexturedModelData);
 		EntityRendererRegistry.register(ModEntities.COLLECTOR, CollectorRenderer::new);
-		EntityRendererRegistry.register(ModEntities.WYVERN_FIREBALL, ctx -> new FlyingItemEntityRenderer<>(ctx, 1.4f, true));
+		EntityRendererRegistry.register(ModEntities.WYVERN_FIREBALL, ctx -> new ThrownItemRenderer<>(ctx, 1.4f, true));
 		EntityModelLayerRegistry.registerModelLayer(BackpackFeature.LAYER, BackpackFeature::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(GhostTail.LAYER, GhostTail::getTexturedModelData);
 		EntityModelLayerRegistry.registerModelLayer(FistGlowFeature.WIDE, () -> FistGlowFeature.layer(false));
@@ -436,19 +436,19 @@ public class PhantomClient implements ClientModInitializer {
 		EntityModelLayerRegistry.registerModelLayer(GhostSuitFeature.WIDE, () -> GhostSuitFeature.layer(false));
 		EntityModelLayerRegistry.registerModelLayer(GhostSuitFeature.SLIM, () -> GhostSuitFeature.layer(true));
 		LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, ctx) -> {
-			if (renderer instanceof PlayerEntityRenderer playerRenderer) {
-				helper.register(new BackpackFeature(playerRenderer, ctx.getPart(BackpackFeature.LAYER)));
+			if (renderer instanceof PlayerRenderer playerRenderer) {
+				helper.register(new BackpackFeature(playerRenderer, ctx.bakeLayer(BackpackFeature.LAYER)));
 				helper.register(new GuitarFeature(playerRenderer));
 				helper.register(new DanceSuitFeature(playerRenderer));
-				helper.register(new GhostTail(playerRenderer, ctx.getPart(GhostTail.LAYER)));
-				helper.register(new DarkCapeFeature(playerRenderer, ctx.getPart(DarkCapeFeature.LAYER)));
-				helper.register(new CannonFeature(playerRenderer, ctx.getPart(CannonFeature.LAYER)));
-				helper.register(new WristGadgetFeature(playerRenderer, ctx.getPart(WristGadgetFeature.LAYER)));
-				helper.register(new AcneFeature(playerRenderer, ctx.getPart(AcneFeature.LAYER)));
+				helper.register(new GhostTail(playerRenderer, ctx.bakeLayer(GhostTail.LAYER)));
+				helper.register(new DarkCapeFeature(playerRenderer, ctx.bakeLayer(DarkCapeFeature.LAYER)));
+				helper.register(new CannonFeature(playerRenderer, ctx.bakeLayer(CannonFeature.LAYER)));
+				helper.register(new WristGadgetFeature(playerRenderer, ctx.bakeLayer(WristGadgetFeature.LAYER)));
+				helper.register(new AcneFeature(playerRenderer, ctx.bakeLayer(AcneFeature.LAYER)));
 				helper.register(new TransitionFeature(playerRenderer));
-				helper.register(new FistGlowFeature(playerRenderer, ctx.getPart(FistGlowFeature.WIDE), ctx.getPart(FistGlowFeature.SLIM)));
+				helper.register(new FistGlowFeature(playerRenderer, ctx.bakeLayer(FistGlowFeature.WIDE), ctx.bakeLayer(FistGlowFeature.SLIM)));
 				helper.register(new GhostSuitFeature(playerRenderer,
-						ctx.getPart(GhostSuitFeature.WIDE), ctx.getPart(GhostSuitFeature.SLIM)));
+						ctx.bakeLayer(GhostSuitFeature.WIDE), ctx.bakeLayer(GhostSuitFeature.SLIM)));
 			}
 		});
 		EntityModelLayerRegistry.registerModelLayer(JailerModel.LAYER, JailerModel::getTexturedModelData);
@@ -491,15 +491,15 @@ public class PhantomClient implements ClientModInitializer {
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof InventoryScreen) {
 				int l = (width - 176) / 2, t = (height - 166) / 2;
-				Screens.getButtons(screen).add(new GhostlyUi.GhostButton(l, t - 22, 86, 20, Text.literal("Phantom Menu"),
+				Screens.getButtons(screen).add(new GhostlyUi.GhostButton(l, t - 22, 86, 20, Component.literal("Phantom Menu"),
 						b -> client.setScreen(new PhantomMenuScreen()), GhostlyUi.GREEN));
 			}
 			if (screen instanceof InventoryScreen && ClientGhost.powers) {
 				int left = (width - 176) / 2;
 				int top = (height - 166) / 2;
-				Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Ghost Skills"),
+				Screens.getButtons(screen).add(Button.builder(Component.literal("Ghost Skills"),
 								b -> client.setScreen(new GhostSkillsScreen(screen)))
-						.dimensions(left + 176 - 78, top - 22, 78, 20)
+						.bounds(left + 176 - 78, top - 22, 78, 20)
 						.build());
 			}
 		});
@@ -529,29 +529,29 @@ public class PhantomClient implements ClientModInitializer {
 		HudRenderCallback.EVENT.register(QuestCompass::render);
 		HudRenderCallback.EVENT.register(LockOn::render);
 		// make sure our textures load (and say why if they don't)
-		net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES).registerReloadListener(
-				new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+		com.phantompowers.compat.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES).registerReloadListener(
+				new com.phantompowers.compat.SimpleSynchronousResourceReloadListener() {
 					@Override
-					public net.minecraft.util.Identifier getFabricId() {
+					public net.minecraft.resources.ResourceLocation getFabricId() {
 						return com.phantompowers.PhantomMod.id("texture_check");
 					}
 
 					@Override
-					public void reload(net.minecraft.resource.ResourceManager manager) {
+					public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager) {
 						TextureCheck.run(manager);
 					}
 				});
-		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
+		com.phantompowers.compat.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
 				client.execute(() -> TextureCheck.tellPlayer(client)));
-		WorldRenderEvents.START.register(ctx -> LockOn.frame(net.minecraft.client.MinecraftClient.getInstance()));
-		BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.GHOST_PORTAL, RenderLayer.getTranslucent());
-		BlockRenderLayerMap.INSTANCE.putBlocks(RenderLayer.getCutout(), ModBlocks.COFFEE_TABLE, ModBlocks.POTTED_PLANT);
+		WorldRenderEvents.START.register(ctx -> LockOn.frame(net.minecraft.client.Minecraft.getInstance()));
+		BlockRenderLayerMap.INSTANCE.putBlock(ModBlocks.GHOST_PORTAL, RenderType.translucent());
+		BlockRenderLayerMap.INSTANCE.putBlocks(RenderType.cutout(), ModBlocks.COFFEE_TABLE, ModBlocks.POTTED_PLANT);
 		DimensionRenderingRegistry.registerDimensionEffects(PhantomMod.id("ghost_zone"), new GhostZoneEffects());
 	}
 
-	private static KeyBinding key(String name, int code) {
+	private static KeyMapping key(String name, int code) {
 		return KeyBindingHelper.registerKeyBinding(
-				new KeyBinding("key.phantom." + name, InputUtil.Type.KEYSYM, code, CATEGORY));
+				new KeyMapping("key.phantom." + name, InputConstants.Type.KEYSYM, code, CATEGORY));
 	}
 
 	public static void send(int action) {
@@ -560,7 +560,7 @@ public class PhantomClient implements ClientModInitializer {
 		}
 	}
 
-	public static String keyName(KeyBinding key) {
-		return key.getBoundKeyLocalizedText().getString().toUpperCase();
+	public static String keyName(KeyMapping key) {
+		return key.getTranslatedKeyMessage().getString().toUpperCase();
 	}
 }

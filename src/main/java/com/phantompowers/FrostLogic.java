@@ -7,27 +7,28 @@ import com.phantompowers.entity.VoltageEntity;
 import com.phantompowers.entity.WishkeeperEntity;
 import com.phantompowers.network.EntityFxPayload;
 import com.phantompowers.network.ShockwavePayload;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.FluidBlock;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.particle.BlockStateParticleEffect;
-import net.minecraft.particle.DustColorTransitionParticleEffect;
-import net.minecraft.particle.ParticleTypes;
+import com.phantompowers.compat.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.DustColorTransitionOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -47,8 +48,8 @@ public final class FrostLogic {
 	private static final float DRAIN = 0.45f;
 	private static final int MAX_TICKS = 160;
 	private static final float FREEZE_AT = 40f;
-	private static final DustColorTransitionParticleEffect FROST =
-			new DustColorTransitionParticleEffect(new Vector3f(1f, 1f, 1f), new Vector3f(0.55f, 0.85f, 1f), 1.1f);
+	private static final DustColorTransitionOptions FROST =
+			new DustColorTransitionOptions(new Vector3f(1f, 1f, 1f), new Vector3f(0.55f, 0.85f, 1f), 1.1f);
 
 	private static final class Freeze {
 		final LivingEntity e;
@@ -56,7 +57,7 @@ public final class FrostLogic {
 		int frozen;
 		boolean aiSaved;
 		boolean prevAi;
-		Vec3d at;
+		Vec3 at;
 
 		Freeze(LivingEntity e) {
 			this.e = e;
@@ -79,32 +80,32 @@ public final class FrostLogic {
 	}
 
 	public static boolean isFrozen(Entity e) {
-		Freeze f = MAP.get(e.getUuid());
+		Freeze f = MAP.get(e.getUUID());
 		return f != null && f.frozen > 0;
 	}
 
 	// ------------------------------------------------------------------ breath
 
-	public static void start(ServerPlayerEntity p, GhostData d) {
+	public static void start(ServerPlayer p, GhostData d) {
 		if (d.frostTicks > 0) return;
 		if (d.frostCooldown > 0) {
-			GhostPowers.bar(p, "Your breath needs to warm up... (" + (d.frostCooldown / 20 + 1) + "s)", Formatting.AQUA);
+			GhostPowers.bar(p, "Your breath needs to warm up... (" + (d.frostCooldown / 20 + 1) + "s)", ChatFormatting.AQUA);
 			return;
 		}
 		if (d.energy < START_COST) {
-			GhostPowers.bar(p, "Not enough ghost energy!", Formatting.RED);
+			GhostPowers.bar(p, "Not enough ghost energy!", ChatFormatting.RED);
 			return;
 		}
 		d.energy -= START_COST;
 		d.frostHeld = true;
 		d.frostTicks = 1;
-		ServerWorld w = p.getServerWorld();
-		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENTITY_PLAYER_HURT_FREEZE, SoundCategory.PLAYERS, 1.0f, 0.6f);
-		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENTITY_BREEZE_INHALE, SoundCategory.PLAYERS, 1.0f, 0.7f);
-		GhostPowers.bar(p, "FROST BREATH! (hold to keep breathing)", Formatting.AQUA);
+		ServerLevel w = p.serverLevel();
+		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.PLAYER_HURT_FREEZE, SoundSource.PLAYERS, 1.0f, 0.6f);
+		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.POWDER_SNOW_STEP, SoundSource.PLAYERS, 1.0f, 0.7f);
+		GhostPowers.bar(p, "FROST BREATH! (hold to keep breathing)", ChatFormatting.AQUA);
 	}
 
-	public static void tickBreath(ServerPlayerEntity p, GhostData d) {
+	public static void tickBreath(ServerPlayer p, GhostData d) {
 		if (d.frostCooldown > 0) d.frostCooldown--;
 		if (d.frostTicks <= 0) return;
 		boolean keep = d.transformed && p.isAlive() && d.energy > 0 && d.frostHeld && d.frostTicks < MAX_TICKS && d.possessing == null;
@@ -116,125 +117,125 @@ public final class FrostLogic {
 		}
 		d.frostTicks++;
 		d.energy = Math.max(0, d.energy - DRAIN);
-		breathe(p.getServerWorld(), p, p.getEyePos().add(0, -0.18, 0), p.getRotationVec(1f), d.frostTicks);
+		breathe(p.serverLevel(), p, p.getEyePosition().add(0, -0.18, 0), p.getViewVector(1f), d.frostTicks);
 	}
 
 	/** One tick of icy breath from {@code mouth} along {@code dir}. Used by players (and anything else that breathes frost). */
-	public static void breathe(ServerWorld w, LivingEntity src, Vec3d mouth, Vec3d dir, int t) {
-		Vec3d from = mouth.add(dir.multiply(0.35));
+	public static void breathe(ServerLevel w, LivingEntity src, Vec3 mouth, Vec3 dir, int t) {
+		Vec3 from = mouth.add(dir.scale(0.35));
 		var rnd = w.random;
 		// The breath: a widening cone of frost, snowflakes and icy mist
 		for (int i = 0; i < 7; i++) {
 			double d = rnd.nextDouble() * 8.0;
 			double spread = 0.08 + d * 0.17;
-			Vec3d at = from.add(dir.multiply(d)).add((rnd.nextDouble() - 0.5) * spread * 2, (rnd.nextDouble() - 0.5) * spread * 2, (rnd.nextDouble() - 0.5) * spread * 2);
-			w.spawnParticles(FROST, at.x, at.y, at.z, 1, 0, 0, 0, 0);
-			w.spawnParticles(ParticleTypes.SNOWFLAKE, at.x, at.y, at.z, 0, dir.x, dir.y, dir.z, 0.25 + rnd.nextDouble() * 0.2);
+			Vec3 at = from.add(dir.scale(d)).add((rnd.nextDouble() - 0.5) * spread * 2, (rnd.nextDouble() - 0.5) * spread * 2, (rnd.nextDouble() - 0.5) * spread * 2);
+			w.sendParticles(FROST, at.x, at.y, at.z, 1, 0, 0, 0, 0);
+			w.sendParticles(ParticleTypes.SNOWFLAKE, at.x, at.y, at.z, 0, dir.x, dir.y, dir.z, 0.25 + rnd.nextDouble() * 0.2);
 		}
-		w.spawnParticles(ParticleTypes.CLOUD, from.x, from.y, from.z, 0, dir.x, dir.y, dir.z, 0.15);
-		if (t % 3 == 0) w.spawnParticles(ParticleTypes.WHITE_ASH, from.x, from.y, from.z, 6, 0.4, 0.4, 0.4, 0.02);
+		w.sendParticles(ParticleTypes.CLOUD, from.x, from.y, from.z, 0, dir.x, dir.y, dir.z, 0.15);
+		if (t % 3 == 0) w.sendParticles(ParticleTypes.WHITE_ASH, from.x, from.y, from.z, 6, 0.4, 0.4, 0.4, 0.02);
 		if (t % 7 == 0) {
-			w.playSound(null, from.x, from.y, from.z, SoundEvents.BLOCK_POWDER_SNOW_STEP, SoundCategory.PLAYERS, 1.2f, 0.6f);
-			w.playSound(null, from.x, from.y, from.z, SoundEvents.ENTITY_BREEZE_WHIRL, SoundCategory.PLAYERS, 0.6f, 1.5f);
+			w.playSound(null, from.x, from.y, from.z, SoundEvents.POWDER_SNOW_STEP, SoundSource.PLAYERS, 1.2f, 0.6f);
+			w.playSound(null, from.x, from.y, from.z, SoundEvents.ENDER_DRAGON_FLAP, SoundSource.PLAYERS, 0.6f, 1.5f);
 		}
 		if (t % 2 != 0) return;
 		// Freeze whatever is in the cone
-		for (Entity e : w.getOtherEntities(src, new Box(from, from).expand(8.5), e -> e instanceof LivingEntity && e.isAlive())) {
-			if (GhostFlags.HOSTS.contains(e.getUuid())) continue;
-			Vec3d dv = e.getPos().add(0, e.getHeight() / 2, 0).subtract(from);
+		for (Entity e : w.getEntities(src, new AABB(from, from).inflate(8.5), e -> e instanceof LivingEntity && e.isAlive())) {
+			if (GhostFlags.HOSTS.contains(e.getUUID())) continue;
+			Vec3 dv = e.position().add(0, e.getBbHeight() / 2, 0).subtract(from);
 			double len = dv.length();
-			if (len > 8.5 || len < 0.05 || dv.multiply(1 / len).dotProduct(dir) < 0.78) continue;
+			if (len > 8.5 || len < 0.05 || dv.scale(1 / len).dot(dir) < 0.78) continue;
 			addFreeze(w, (LivingEntity) e, src, isBoss(e) ? 1.5f : 5f);
 		}
 		// Water in the breath freezes over
 		for (int i = 1; i <= 7; i += 2) {
-			BlockPos bp = BlockPos.ofFloored(from.add(dir.multiply(i)));
-			for (BlockPos q : new BlockPos[]{bp, bp.down()}) {
-				if (w.getBlockState(q).isOf(Blocks.WATER) && w.getBlockState(q).get(FluidBlock.LEVEL) == 0 && w.getBlockState(q.up()).isAir()) {
-					w.setBlockState(q, Blocks.FROSTED_ICE.getDefaultState());
+			BlockPos bp = BlockPos.containing(from.add(dir.scale(i)));
+			for (BlockPos q : new BlockPos[]{bp, bp.below()}) {
+				if (w.getBlockState(q).is(Blocks.WATER) && w.getBlockState(q).getValue(LiquidBlock.LEVEL) == 0 && w.getBlockState(q.above()).isAir()) {
+					w.setBlockAndUpdate(q, Blocks.FROSTED_ICE.defaultBlockState());
 				}
 			}
 		}
 	}
 
-	private static void addFreeze(ServerWorld w, LivingEntity e, LivingEntity by, float amount) {
-		Freeze f = MAP.computeIfAbsent(e.getUuid(), k -> new Freeze(e));
-		e.extinguish();
-		e.setFrozenTicks(Math.max(e.getFrozenTicks(), Math.min(e.getMinFreezeDamageTicks() + 20, e.getFrozenTicks() + 12)));
+	private static void addFreeze(ServerLevel w, LivingEntity e, LivingEntity by, float amount) {
+		Freeze f = MAP.computeIfAbsent(e.getUUID(), k -> new Freeze(e));
+		e.clearFire();
+		e.setTicksFrozen(Math.max(e.getTicksFrozen(), Math.min(e.getTicksRequiredToFreeze() + 20, e.getTicksFrozen() + 12)));
 		if (f.frozen > 0) {
 			f.frozen = Math.max(f.frozen, isBoss(e) ? 30 : 120);
 			return;
 		}
 		f.buildup += amount;
-		e.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 40, Math.min(4, (int) (f.buildup / 10))), by);
+		e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, Math.min(4, (int) (f.buildup / 10))), by);
 		if (f.buildup >= FREEZE_AT) freezeSolid(w, f, by);
 	}
 
-	private static void freezeSolid(ServerWorld w, Freeze f, LivingEntity by) {
+	private static void freezeSolid(ServerLevel w, Freeze f, LivingEntity by) {
 		LivingEntity e = f.e;
 		f.frozen = isBoss(e) ? 30 : 120;
-		f.at = e.getPos();
-		if (e instanceof MobEntity mob && !f.aiSaved) {
-			f.prevAi = mob.isAiDisabled();
+		f.at = e.position();
+		if (e instanceof Mob mob && !f.aiSaved) {
+			f.prevAi = mob.isNoAi();
 			f.aiSaved = true;
-			mob.setAiDisabled(true);
+			mob.setNoAi(true);
 		}
-		w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.BLOCK_GLASS_PLACE, SoundCategory.PLAYERS, 1.5f, 0.6f);
-		w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.BLOCK_AMETHYST_BLOCK_RESONATE, SoundCategory.PLAYERS, 1.5f, 1.4f);
-		w.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.ICE.getDefaultState()),
-				e.getX(), e.getY() + e.getHeight() / 2, e.getZ(), 30, e.getWidth() / 2, e.getHeight() / 2, e.getWidth() / 2, 0.1);
-		if (e instanceof ServerPlayerEntity sp) {
-			sp.sendMessage(Text.literal("You're frozen solid!").formatted(Formatting.AQUA, Formatting.BOLD), true);
+		w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.GLASS_PLACE, SoundSource.PLAYERS, 1.5f, 0.6f);
+		w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1.5f, 1.4f);
+		w.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.ICE.defaultBlockState()),
+				e.getX(), e.getY() + e.getBbHeight() / 2, e.getZ(), 30, e.getBbWidth() / 2, e.getBbHeight() / 2, e.getBbWidth() / 2, 0.1);
+		if (e instanceof ServerPlayer sp) {
+			sp.displayClientMessage(Component.literal("You're frozen solid!").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD), true);
 		}
-		if (by instanceof ServerPlayerEntity bp && !isBoss(e)) {
-			GhostPowers.bar(bp, e.getName().getString() + " is frozen solid! Punch it when it's weak to shatter it.", Formatting.AQUA);
+		if (by instanceof ServerPlayer bp && !isBoss(e)) {
+			GhostPowers.bar(bp, e.getName().getString() + " is frozen solid! Punch it when it's weak to shatter it.", ChatFormatting.AQUA);
 		}
 	}
 
 	private static void thaw(Freeze f) {
 		LivingEntity e = f.e;
-		if (e instanceof MobEntity mob && f.aiSaved) mob.setAiDisabled(f.prevAi);
+		if (e instanceof Mob mob && f.aiSaved) mob.setNoAi(f.prevAi);
 		f.aiSaved = false;
 		f.frozen = 0;
 		f.buildup = 0;
-		if (e.getWorld() instanceof ServerWorld w && e.isAlive()) {
-			w.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.ICE.getDefaultState()),
-					e.getX(), e.getY() + e.getHeight() / 2, e.getZ(), 20, e.getWidth() / 2, e.getHeight() / 2, e.getWidth() / 2, 0.1);
-			w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.BLOCK_GLASS_HIT, SoundCategory.PLAYERS, 1.0f, 1.2f);
+		if (e.level() instanceof ServerLevel w && e.isAlive()) {
+			w.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.ICE.defaultBlockState()),
+					e.getX(), e.getY() + e.getBbHeight() / 2, e.getZ(), 20, e.getBbWidth() / 2, e.getBbHeight() / 2, e.getBbWidth() / 2, 0.1);
+			w.playSound(null, e.getX(), e.getY(), e.getZ(), SoundEvents.GLASS_HIT, SoundSource.PLAYERS, 1.0f, 1.2f);
 		}
 	}
 
 	// ------------------------------------------------------------------ shatter
 
 	/** A punch on a frozen, badly hurt enemy shatters it. Returns true if it shattered. */
-	public static boolean tryShatter(ServerPlayerEntity attacker, LivingEntity target) {
-		Freeze f = MAP.get(target.getUuid());
+	public static boolean tryShatter(ServerPlayer attacker, LivingEntity target) {
+		Freeze f = MAP.get(target.getUUID());
 		if (f == null || f.frozen <= 0 || isBoss(target)) return false;
 		if (target.getHealth() > Math.max(6f, target.getMaxHealth() * 0.35f)) return false;
-		shatter(attacker.getServerWorld(), target, attacker);
+		shatter(attacker.serverLevel(), target, attacker);
 		return true;
 	}
 
-	public static void shatter(ServerWorld w, LivingEntity target, ServerPlayerEntity by) {
-		Freeze f = MAP.remove(target.getUuid());
-		if (f != null && target instanceof MobEntity mob && f.aiSaved) mob.setAiDisabled(f.prevAi);
-		double x = target.getX(), y = target.getY() + target.getHeight() / 2, z = target.getZ();
-		double wd = target.getWidth() / 2 + 0.2, ht = target.getHeight() / 2 + 0.2;
+	public static void shatter(ServerLevel w, LivingEntity target, ServerPlayer by) {
+		Freeze f = MAP.remove(target.getUUID());
+		if (f != null && target instanceof Mob mob && f.aiSaved) mob.setNoAi(f.prevAi);
+		double x = target.getX(), y = target.getY() + target.getBbHeight() / 2, z = target.getZ();
+		double wd = target.getBbWidth() / 2 + 0.2, ht = target.getBbHeight() / 2 + 0.2;
 		// Burst of ice chunks, glittering frost and a ring of cold
-		w.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.ICE.getDefaultState()), x, y, z, 120, wd, ht, wd, 0.35);
-		w.spawnParticles(new BlockStateParticleEffect(ParticleTypes.BLOCK, Blocks.PACKED_ICE.getDefaultState()), x, y, z, 60, wd, ht, wd, 0.5);
-		w.spawnParticles(ParticleTypes.SNOWFLAKE, x, y, z, 80, wd, ht, wd, 0.35);
-		w.spawnParticles(FROST, x, y, z, 60, wd * 1.5, ht, wd * 1.5, 0);
-		w.spawnParticles(ParticleTypes.END_ROD, x, y, z, 20, wd, ht, wd, 0.15);
-		w.spawnParticles(ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
-		Vec3d ground = BossMoves.ground(w, target.getPos());
+		w.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.ICE.defaultBlockState()), x, y, z, 120, wd, ht, wd, 0.35);
+		w.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.PACKED_ICE.defaultBlockState()), x, y, z, 60, wd, ht, wd, 0.5);
+		w.sendParticles(ParticleTypes.SNOWFLAKE, x, y, z, 80, wd, ht, wd, 0.35);
+		w.sendParticles(FROST, x, y, z, 60, wd * 1.5, ht, wd * 1.5, 0);
+		w.sendParticles(ParticleTypes.END_ROD, x, y, z, 20, wd, ht, wd, 0.15);
+		w.sendParticles(ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
+		Vec3 ground = BossMoves.ground(w, target.position());
 		BossMoves.send(w, new ShockwavePayload((float) ground.x, (float) ground.y, (float) ground.z, 0, 1, 0, 3.5f, 0xAEEBFF, 1));
-		w.playSound(null, x, y, z, SoundEvents.BLOCK_GLASS_BREAK, SoundCategory.PLAYERS, 2.0f, 0.6f);
-		w.playSound(null, x, y, z, SoundEvents.BLOCK_AMETHYST_CLUSTER_BREAK, SoundCategory.PLAYERS, 2.0f, 0.8f);
-		w.playSound(null, x, y, z, SoundEvents.ENTITY_PLAYER_HURT_FREEZE, SoundCategory.PLAYERS, 1.5f, 0.5f);
-		target.setFrozenTicks(0);
-		target.damage(by != null ? w.getDamageSources().playerAttack(by) : w.getDamageSources().freeze(), 10000f);
-		if (by != null) GhostPowers.bar(by, "SHATTERED!", Formatting.AQUA);
+		w.playSound(null, x, y, z, SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 2.0f, 0.6f);
+		w.playSound(null, x, y, z, SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 2.0f, 0.8f);
+		w.playSound(null, x, y, z, SoundEvents.PLAYER_HURT_FREEZE, SoundSource.PLAYERS, 1.5f, 0.5f);
+		target.setTicksFrozen(0);
+		target.hurt(by != null ? w.damageSources().playerAttack(by) : w.damageSources().freeze(), 10000f);
+		if (by != null) GhostPowers.bar(by, "SHATTERED!", ChatFormatting.AQUA);
 	}
 
 	// ------------------------------------------------------------------ tick
@@ -245,23 +246,23 @@ public final class FrostLogic {
 			Freeze f = it.next();
 			LivingEntity e = f.e;
 			if (e.isRemoved() || !e.isAlive()) {
-				if (e instanceof MobEntity mob && f.aiSaved) mob.setAiDisabled(f.prevAi);
+				if (e instanceof Mob mob && f.aiSaved) mob.setNoAi(f.prevAi);
 				it.remove();
 				continue;
 			}
 			if (f.frozen > 0) {
 				f.frozen--;
-				e.setFrozenTicks(Math.max(e.getFrozenTicks(), e.getMinFreezeDamageTicks()));
-				Vec3d v = e.getVelocity();
-				e.setVelocity(0, Math.min(0, v.y), 0);
-				e.velocityModified = true;
-				if (e instanceof ServerPlayerEntity sp && f.at != null) {
-					sp.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 5, 9, false, false, false));
-					sp.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, 5, 4, false, false, false));
-					if (sp.getPos().squaredDistanceTo(f.at) > 0.04) sp.requestTeleport(f.at.x, Math.min(sp.getY(), f.at.y), f.at.z);
+				e.setTicksFrozen(Math.max(e.getTicksFrozen(), e.getTicksRequiredToFreeze()));
+				Vec3 v = e.getDeltaMovement();
+				e.setDeltaMovement(0, Math.min(0, v.y), 0);
+				e.hurtMarked = true;
+				if (e instanceof ServerPlayer sp && f.at != null) {
+					sp.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 5, 9, false, false, false));
+					sp.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 5, 4, false, false, false));
+					if (sp.position().distanceToSqr(f.at) > 0.04) sp.teleportTo(f.at.x, Math.min(sp.getY(), f.at.y), f.at.z);
 				}
-				if (e.age % 10 == 0 && e.getWorld() instanceof ServerWorld w) {
-					w.spawnParticles(ParticleTypes.SNOWFLAKE, e.getX(), e.getY() + e.getHeight(), e.getZ(), 2, e.getWidth() / 2, 0.1, e.getWidth() / 2, 0.01);
+				if (e.tickCount % 10 == 0 && e.level() instanceof ServerLevel w) {
+					w.sendParticles(ParticleTypes.SNOWFLAKE, e.getX(), e.getY() + e.getBbHeight(), e.getZ(), 2, e.getBbWidth() / 2, 0.1, e.getBbWidth() / 2, 0.01);
 				}
 				if (f.frozen == 0) thaw(f);
 			} else {
@@ -276,8 +277,8 @@ public final class FrostLogic {
 	private static void syncFx(MinecraftServer server) {
 		List<Integer> hosts = new ArrayList<>();
 		GhostState st = GhostState.of(server);
-		for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-			Entity h = st.data(p.getUuid()).possessing;
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			Entity h = st.data(p.getUUID()).possessing;
 			if (h != null) hosts.add(h.getId());
 		}
 		List<Integer> frozen = new ArrayList<>();
@@ -292,18 +293,18 @@ public final class FrostLogic {
 		lastHosts = h;
 		lastFrozen = fr;
 		EntityFxPayload payload = new EntityFxPayload(h, fr);
-		for (ServerPlayerEntity viewer : server.getPlayerManager().getPlayerList()) {
+		for (ServerPlayer viewer : server.getPlayerList().getPlayers()) {
 			if (ServerPlayNetworking.canSend(viewer, EntityFxPayload.ID)) ServerPlayNetworking.send(viewer, payload);
 		}
 	}
 
 	public static void clearAll() {
-		for (Freeze f : MAP.values()) if (f.e instanceof MobEntity mob && f.aiSaved) mob.setAiDisabled(f.prevAi);
+		for (Freeze f : MAP.values()) if (f.e instanceof Mob mob && f.aiSaved) mob.setNoAi(f.prevAi);
 		MAP.clear();
 	}
 
 	/** Used by the CI test. */
-	public static boolean testFreezeAndShatter(ServerWorld w, LivingEntity victim, LivingEntity by) {
+	public static boolean testFreezeAndShatter(ServerLevel w, LivingEntity victim, LivingEntity by) {
 		for (int i = 0; i < 20 && !isFrozen(victim); i++) addFreeze(w, victim, by, 5f);
 		if (!isFrozen(victim)) return false;
 		victim.setHealth(2f);

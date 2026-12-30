@@ -1,54 +1,54 @@
 package com.phantompowers.entity;
 
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.MeleeAttackGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.world.World;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 /** A gaunt, hunched ghoul that stalks the Ghost Zone on two long legs, raking with its claws. */
-public class GhoulEntity extends WalkerGhostEntity implements Monster {
-	public GhoulEntity(EntityType<? extends PathAwareEntity> type, World world) {
+public class GhoulEntity extends WalkerGhostEntity implements Enemy {
+	public GhoulEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.experiencePoints = 7;
+		this.xpReward = 7;
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 26.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.27)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.0)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 28.0);
+				.add(Attributes.MAX_HEALTH, 26.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.27)
+				.add(Attributes.ATTACK_DAMAGE, 5.0)
+				.add(Attributes.FOLLOW_RANGE, 28.0);
 	}
 
 	@Override
-	protected void initGoals() {
+	protected void registerGoals() {
 		addIdleGoals();
-		this.goalSelector.add(2, new MeleeAttackGoal(this, 1.15, false));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, true));
+		this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.15, false));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
 	}
 
 	@Override
-	public boolean tryAttack(Entity target) {
-		boolean hit = super.tryAttack(target);
-		if (hit && target instanceof LivingEntity le) le.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 80, 0), this);
+	public boolean doHurtTarget(Entity target) {
+		boolean hit = super.doHurtTarget(target);
+		if (hit && target instanceof LivingEntity le) le.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 0), this);
 		return hit;
 	}
 
 	@Override
-	protected boolean isDisallowedInPeaceful() {
+	protected boolean shouldDespawnInPeaceful() {
 		return true;
 	}
 
@@ -58,7 +58,7 @@ public class GhoulEntity extends WalkerGhostEntity implements Monster {
 	}
 
 	@Override
-	public float getSoundPitch() {
+	public float getVoicePitch() {
 		return 0.6f + random.nextFloat() * 0.15f;
 	}
 }

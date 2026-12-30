@@ -1,7 +1,7 @@
 package com.phantompowers.client;
 
 import com.phantompowers.network.MenuActionPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import com.phantompowers.compat.ClientPlayNetworking;
 
 final class MenuNet {
 	private MenuNet() {}

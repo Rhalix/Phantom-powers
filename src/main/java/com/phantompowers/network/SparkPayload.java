@@ -1,17 +1,17 @@
 package com.phantompowers.network;
 
 import com.phantompowers.PhantomMod;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.FriendlyByteBuf;
+import com.phantompowers.compat.StreamCodec;
+import com.phantompowers.compat.CustomPacketPayload;
 
 /** Server -> client: 3D transformation sparks. mode 0 = burst at x/y/z, mode 1 = swirl round an entity at height fraction band. */
-public record SparkPayload(int mode, int entityId, float x, float y, float z, int color, int count, float band) implements CustomPayload {
-	public static final CustomPayload.Id<SparkPayload> ID = new CustomPayload.Id<>(PhantomMod.id("sparks"));
-	public static final PacketCodec<PacketByteBuf, SparkPayload> CODEC =
-			PacketCodec.<PacketByteBuf, SparkPayload>of(SparkPayload::write, SparkPayload::read);
+public record SparkPayload(int mode, int entityId, float x, float y, float z, int color, int count, float band) implements CustomPacketPayload {
+	public static final CustomPacketPayload.Type<SparkPayload> ID = new CustomPacketPayload.Type<>(PhantomMod.id("sparks"));
+	public static final StreamCodec<FriendlyByteBuf, SparkPayload> CODEC =
+			StreamCodec.<FriendlyByteBuf, SparkPayload>ofMember(SparkPayload::write, SparkPayload::read);
 
-	private void write(PacketByteBuf buf) {
+	private void write(FriendlyByteBuf buf) {
 		buf.writeByte(mode);
 		buf.writeVarInt(entityId);
 		buf.writeFloat(x);
@@ -22,12 +22,12 @@ public record SparkPayload(int mode, int entityId, float x, float y, float z, in
 		buf.writeFloat(band);
 	}
 
-	private static SparkPayload read(PacketByteBuf buf) {
+	private static SparkPayload read(FriendlyByteBuf buf) {
 		return new SparkPayload(buf.readByte(), buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readInt(), Math.min(200, buf.readVarInt()), buf.readFloat());
 	}
 
 	@Override
-	public Id<? extends CustomPayload> getId() {
+	public Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

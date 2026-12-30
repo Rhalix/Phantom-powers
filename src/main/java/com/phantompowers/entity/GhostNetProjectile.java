@@ -2,27 +2,27 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModEntities;
 import com.phantompowers.ModItems;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.projectile.thrown.ThrownItemEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.world.World;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /** A thrown Ghost Net: a small spinning glowing cube. Hits a ghost and springs open into a cage. */
-public class GhostNetProjectile extends ThrownItemEntity {
-	public GhostNetProjectile(EntityType<? extends GhostNetProjectile> type, World world) {
+public class GhostNetProjectile extends ThrowableItemProjectile {
+	public GhostNetProjectile(EntityType<? extends GhostNetProjectile> type, Level world) {
 		super(type, world);
 	}
 
-	public GhostNetProjectile(World world, LivingEntity owner) {
+	public GhostNetProjectile(Level world, LivingEntity owner) {
 		super(ModEntities.GHOST_NET_PROJECTILE, owner, world);
 	}
 
@@ -32,22 +32,21 @@ public class GhostNetProjectile extends ThrownItemEntity {
 	}
 
 	@Override
-	protected double getGravity() {
-		return 0.03;
-	}
+	protected float getGravity() {
+		return (float) (0.03);}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (getWorld().isClient && age % 2 == 0) {
-			getWorld().addParticle(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 0.1, getZ(), 0, 0, 0);
+		if (level().isClientSide && tickCount % 2 == 0) {
+			level().addParticle(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 0.1, getZ(), 0, 0, 0);
 		}
 	}
 
 	@Override
-	protected void onCollision(HitResult hit) {
-		super.onCollision(hit);
-		if (!(getWorld() instanceof ServerWorld w) || isRemoved()) return;
+	protected void onHit(HitResult hit) {
+		super.onHit(hit);
+		if (!(level() instanceof ServerLevel w) || isRemoved()) return;
 		Entity owner = getOwner();
 		if (hit instanceof EntityHitResult eh) {
 			Entity target = eh.getEntity();
@@ -58,10 +57,10 @@ public class GhostNetProjectile extends ThrownItemEntity {
 			}
 		}
 		// Missed (or hit something that isn't a ghost): the net falls to the ground, ready to throw again
-		w.spawnParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY(), getZ(), 10, 0.2, 0.2, 0.2, 0.1);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_CHAIN_FALL, SoundCategory.PLAYERS, 0.8f, 1.4f);
-		ItemStack drop = getStack().isEmpty() ? new ItemStack(ModItems.GHOST_NET) : getStack().copy();
-		dropStack(drop, 0.1f);
+		w.sendParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY(), getZ(), 10, 0.2, 0.2, 0.2, 0.1);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.CHAIN_FALL, SoundSource.PLAYERS, 0.8f, 1.4f);
+		ItemStack drop = getItem().isEmpty() ? new ItemStack(ModItems.GHOST_NET) : getItem().copy();
+		spawnAtLocation(drop, 0.1f);
 		discard();
 	}
 }

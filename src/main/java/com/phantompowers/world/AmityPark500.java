@@ -1,15 +1,14 @@
 package com.phantompowers.world;
 
 import com.phantompowers.ModBlocks;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.registry.Registries;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Direction;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The big Amity Park: a 500 x 500 town. The original town (Fenton lab house, Casper High, the Nasty Burger, the park
@@ -22,13 +21,13 @@ public final class AmityPark500 {
 	private AmityPark500() {}
 
 	static Block block(String name) {
-		Block b = Registries.BLOCK.get(Identifier.ofVanilla(name));
+		Block b = BuiltInRegistries.BLOCK.get(new ResourceLocation(name));
 		if (b == Blocks.AIR && !name.equals("air")) throw new IllegalArgumentException(name);
 		return b;
 	}
 
 	static BlockState s(String name) {
-		return block(name).getDefaultState();
+		return block(name).defaultBlockState();
 	}
 
 	/** Fill a box, with y measured from ground level. */
@@ -295,13 +294,13 @@ public final class AmityPark500 {
 		b.stairsUp(37, -42, b.g + 5, b.stairs(block("oak_stairs"), Direction.SOUTH), s("oak_planks"));
 		fill(b, 36, 10, -38, 36, 21, -38, "iron_block");
 		for (int y = 10; y <= 21; y++)
-			b.set(36, b.g + y, -37, Blocks.LADDER.getDefaultState().with(net.minecraft.block.LadderBlock.FACING, Direction.SOUTH));
+			b.set(36, b.g + y, -37, Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, Direction.SOUTH));
 		fill(b, 36, 22, -36, 36, 24, -36, "air");
 		b.door(34, b.g + 22, -33, Direction.EAST, block("oak_door"));
 		// inside the tower: ghost-watching gear
 		for (int x = 23; x <= 33; x += 2) b.furn(x, b.g + 22, -35, ModBlocks.LAB_CONSOLE, Direction.SOUTH);
 		b.furn(28, b.g + 22, -34, ModBlocks.OAK_CHAIR, Direction.NORTH);
-		b.set(28, b.g + 25, -33, Blocks.SEA_LANTERN.getDefaultState());
+		b.set(28, b.g + 25, -33, Blocks.SEA_LANTERN.defaultBlockState());
 		b.sign(-80, b.g + 7, -68, Direction.SOUTH, true, "CASPER", "HIGH", "SCHOOL", "");
 		b.sign(-41, b.g + 3, -14, Direction.SOUTH, true, "NASTY BURGER", "Burgers & fries", "Open for business", "");
 		thirdFloor(b);
@@ -349,9 +348,9 @@ public final class AmityPark500 {
 		for (int x = -84; x <= -68; x += 4) b.set(x, y - 1, -76, s("sea_lantern"));
 		// lights and decorations
 		for (int x = -84; x <= -66; x += 4)
-			for (int z = -80; z <= -72; z += 4) b.set(x, y + 4, z, Blocks.LANTERN.getDefaultState().with(net.minecraft.block.LanternBlock.HANGING, true));
+			for (int z = -80; z <= -72; z += 4) b.set(x, y + 4, z, Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true));
 		for (int x = -86; x <= -64; x++) b.set(x, y + 4, -81, s(Math.floorMod(x, 2) == 0 ? "pink_wool" : "light_blue_wool"));
-		b.sign(Blocks.DARK_OAK_WALL_SIGN, net.minecraft.util.DyeColor.LIME, -77, y + 2, -81, Direction.SOUTH, "", "SCHOOL DANCE", "Tonight!", "");
+		b.sign(Blocks.DARK_OAK_WALL_SIGN, net.minecraft.world.item.DyeColor.LIME, -77, y + 2, -81, Direction.SOUTH, "", "SCHOOL DANCE", "Tonight!", "");
 		// a DJ table
 		b.set(-66, y, -78, s("note_block"));
 		b.set(-66, y, -77, s("jukebox"));
@@ -359,7 +358,7 @@ public final class AmityPark500 {
 		// the girls' bathroom
 		b.fill(-88, y, -81, -88, y + 3, -71, s("white_concrete"));
 		b.fill(-88, y, -76, -88, y + 1, -75, s("air"));
-		b.sign(Blocks.DARK_OAK_WALL_SIGN, net.minecraft.util.DyeColor.WHITE, -87, y + 2, -77, Direction.EAST, "", "GIRLS", "", "");
+		b.sign(Blocks.DARK_OAK_WALL_SIGN, net.minecraft.world.item.DyeColor.WHITE, -87, y + 2, -77, Direction.EAST, "", "GIRLS", "", "");
 		for (int x = -97; x <= -89; x++)
 			for (int z = -81; z <= -71; z++) b.set(x, y - 1, z, s(Math.floorMod(x + z, 2) == 0 ? "white_concrete" : "light_gray_concrete"));
 		b.fill(-97, y, -81, -89, y + 4, -71, s("air"));
@@ -367,10 +366,10 @@ public final class AmityPark500 {
 		for (int z : new int[]{-80, -76, -72})
 			b.set(-97, y, z, b.stairs(block("quartz_stairs"), Direction.EAST));
 		for (int z : new int[]{-80, -79, -73, -72}) {
-			b.set(-89, y, z, Blocks.WATER_CAULDRON.getDefaultState().with(net.minecraft.block.LeveledCauldronBlock.LEVEL, 3));
+			b.set(-89, y, z, Blocks.WATER_CAULDRON.defaultBlockState().setValue(net.minecraft.world.level.block.LayeredCauldronBlock.LEVEL, 3));
 			b.set(-89, y + 2, z, s("light_blue_stained_glass"));
 		}
-		b.set(-92, y + 4, -76, Blocks.LANTERN.getDefaultState().with(net.minecraft.block.LanternBlock.HANGING, true));
+		b.set(-92, y + 4, -76, Blocks.LANTERN.defaultBlockState().setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true));
 	}
 	// ------------------------------------------------------------------ trees, bushes and flowers
 
@@ -391,14 +390,14 @@ public final class AmityPark500 {
 	static boolean openLawn(AmityPark.Builder b, int x, int z, int r, int height) {
 		for (int dx = -r; dx <= r; dx++)
 			for (int dz = -r; dz <= r; dz++) {
-				if (!b.get(x + dx, b.g - 1, z + dz).isOf(Blocks.GRASS_BLOCK)) return false;
+				if (!b.get(x + dx, b.g - 1, z + dz).is(Blocks.GRASS_BLOCK)) return false;
 				for (int y = 0; y <= height; y++) if (!b.get(x + dx, b.g + y, z + dz).isAir()) return false;
 			}
 		return true;
 	}
 
 	static BlockState leaves(String name) {
-		return s(name).with(net.minecraft.block.LeavesBlock.PERSISTENT, true);
+		return s(name).setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
 	}
 
 	/** A round blob of leaves (only into empty space, so it never eats into a wall or roof). */
@@ -450,7 +449,7 @@ public final class AmityPark500 {
 		}
 	}
 
-	private static final String[] PLANTS = {"short_grass", "short_grass", "short_grass", "short_grass", "short_grass", "fern",
+	private static final String[] PLANTS = {"grass", "grass", "grass", "grass", "grass", "fern",
 			"dandelion", "poppy", "cornflower", "oxeye_daisy", "azure_bluet", "allium", "red_tulip", "pink_tulip", "white_tulip",
 			"orange_tulip", "lily_of_the_valley"};
 	private static final String[] TALL = {"tall_grass", "rose_bush", "lilac", "peony", "tall_grass", "large_fern"};
@@ -478,8 +477,8 @@ public final class AmityPark500 {
 				if (pick < PLANTS.length) b.set(x, b.g, z, s(PLANTS[pick]));
 				else {
 					Block tall = block(TALL[pick - PLANTS.length]);
-					b.set(x, b.g, z, tall.getDefaultState().with(net.minecraft.block.TallPlantBlock.HALF, net.minecraft.block.enums.DoubleBlockHalf.LOWER));
-					b.set(x, b.g + 1, z, tall.getDefaultState().with(net.minecraft.block.TallPlantBlock.HALF, net.minecraft.block.enums.DoubleBlockHalf.UPPER));
+					b.set(x, b.g, z, tall.defaultBlockState().setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER));
+					b.set(x, b.g + 1, z, tall.defaultBlockState().setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF, net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
 				}
 			}
 	}

@@ -1,42 +1,42 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.phantompowers.PhantomMod;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.AbstractTexture;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
 import org.lwjgl.opengl.GL11;
 
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Ghost form keeps your own skin, face and hairstyle, but turns the hair white and the eyes glowing red.
  * We read your skin back from the GPU once, find the hair and eye pixels, and make a recolored copy.
  */
 public final class GhostSkins {
-	private static final Map<Identifier, Entry> CACHE = new HashMap<>();
+	private static final Map<ResourceLocation, Entry> CACHE = new HashMap<>();
 	private static int counter;
 
-	private record Entry(Identifier skin, Identifier eyes, int retryAt) {}
+	private record Entry(ResourceLocation skin, ResourceLocation eyes, int retryAt) {}
 
 	private GhostSkins() {}
 
 	/** The recolored skin, or null if it can't be made (then the normal skin is used). */
-	public static Identifier skin(Identifier original) {
+	public static ResourceLocation skin(ResourceLocation original) {
 		Entry e = get(original);
 		return e == null ? null : e.skin;
 	}
 
 	/** A texture holding only the red eyes, drawn glowing on top. */
-	public static Identifier eyes(Identifier original) {
+	public static ResourceLocation eyes(ResourceLocation original) {
 		Entry e = get(original);
 		return e == null ? null : e.eyes;
 	}
 
-	private static Entry get(Identifier original) {
+	private static Entry get(ResourceLocation original) {
 		if (original == null) return null;
 		Entry e = CACHE.get(original);
 		int now = (int) (System.currentTimeMillis() / 1000);
@@ -57,25 +57,25 @@ public final class GhostSkins {
 		CACHE.clear();
 	}
 
-	private static Entry build(Identifier original) {
-		MinecraftClient mc = MinecraftClient.getInstance();
+	private static Entry build(ResourceLocation original) {
+		Minecraft mc = Minecraft.getInstance();
 		AbstractTexture tex = mc.getTextureManager().getTexture(original);
 		if (tex == null) return null;
-		int glId = tex.getGlId();
+		int glId = tex.getId();
 		RenderSystem.bindTexture(glId);
 		int w = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
 		int h = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
 		if (w < 64 || h < 32 || w > 1024) return null;
 		NativeImage img = new NativeImage(w, h, false);
-		img.loadFromTextureImage(0, false);
+		img.downloadTexture(0, false);
 		NativeImage eyes = new NativeImage(w, h, true);
 		int s = w / 64;
 		recolor(img, eyes, s);
 		String n = "ghost_skin_" + (counter++);
-		Identifier skinId = PhantomMod.id(n);
-		Identifier eyesId = PhantomMod.id(n + "_eyes");
-		mc.getTextureManager().registerTexture(skinId, new NativeImageBackedTexture(img));
-		mc.getTextureManager().registerTexture(eyesId, new NativeImageBackedTexture(eyes));
+		ResourceLocation skinId = PhantomMod.id(n);
+		ResourceLocation eyesId = PhantomMod.id(n + "_eyes");
+		mc.getTextureManager().register(skinId, new DynamicTexture(img));
+		mc.getTextureManager().register(eyesId, new DynamicTexture(eyes));
 		return new Entry(skinId, eyesId, 0);
 	}
 
@@ -102,7 +102,7 @@ public final class GhostSkins {
 		for (int[] bx : boxes) {
 			for (int y = bx[1] * s; y < bx[3] * s; y++) {
 				for (int x = bx[0] * s; x < bx[2] * s; x++) {
-					int c = img.getColor(x, y);
+					int c = img.getPixelRGBA(x, y);
 					if (a(c) < 128) continue;
 					int key = (r(c) >> 4) << 8 | (g(c) >> 4) << 4 | (b(c) >> 4);
 					counts.merge(key, 1, Integer::sum);
@@ -119,15 +119,15 @@ public final class GhostSkins {
 		int n = 0;
 		for (int y = box[1] * s; y < box[3] * s; y++)
 			for (int x = box[0] * s; x < box[2] * s; x++)
-				if (a(img.getColor(x, y)) >= 128) n++;
+				if (a(img.getPixelRGBA(x, y)) >= 128) n++;
 		return n;
 	}
 
 	/** Color of face pixel (fx, fy) in 8x8 face units: the hat layer if it covers it, otherwise the base layer. */
 	private static int faceAt(NativeImage img, int s, int fx, int fy) {
-		int hat = img.getColor((40 + fx) * s, (8 + fy) * s);
+		int hat = img.getPixelRGBA((40 + fx) * s, (8 + fy) * s);
 		if (a(hat) >= 128) return hat;
-		return img.getColor((8 + fx) * s, (8 + fy) * s);
+		return img.getPixelRGBA((8 + fx) * s, (8 + fy) * s);
 	}
 
 	private static void recolor(NativeImage img, NativeImage eyes, int s) {
@@ -202,7 +202,7 @@ public final class GhostSkins {
 			boolean hat = bx[0] == 32;
 			for (int y = bx[1] * s; y < bx[3] * s; y++) {
 				for (int x = bx[0] * s; x < bx[2] * s; x++) {
-					int c = img.getColor(x, y);
+					int c = img.getPixelRGBA(x, y);
 					if (a(c) < 16) continue;
 					int fx = (hat ? x - 32 * s : x) / s - 8, fy = y / s - 8;
 					boolean onFace = fx >= 0 && fx < 8 && fy >= 0 && fy < 8;
@@ -218,7 +218,7 @@ public final class GhostSkins {
 					if (!isHair) continue;
 					int v = 232 + (lum(c) - lum(hair)) / 2;
 					v = Math.max(175, Math.min(255, v));
-					img.setColor(x, y, abgr(a(c), v, v, Math.min(255, v + 10)));
+					img.setPixelRGBA(x, y, abgr(a(c), v, v, Math.min(255, v + 10)));
 				}
 			}
 		}
@@ -232,9 +232,9 @@ public final class GhostSkins {
 					for (int xx = 0; xx < s; xx++) {
 						int px = (8 + fx) * s + xx, py = (8 + fy) * s + yy;
 						int red = nearWhite(c) || lum(c) > 150 ? abgr(255, 255, 80, 70) : abgr(255, 225, 15, 15);
-						img.setColor(px, py, red);
-						eyes.setColor(px, py, red);
-						img.setColor(px + 32 * s, py, 0);
+						img.setPixelRGBA(px, py, red);
+						eyes.setPixelRGBA(px, py, red);
+						img.setPixelRGBA(px + 32 * s, py, 0);
 					}
 				}
 			}

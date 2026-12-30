@@ -1,40 +1,39 @@
 package com.phantompowers.entity;
 
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.Goal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-
 import java.util.EnumSet;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** A mean ghost that hunts players, phasing through walls to get to them. */
-public class HostileGhostEntity extends AbstractGhostEntity implements Monster {
-	public HostileGhostEntity(EntityType<? extends PathAwareEntity> type, World world) {
+public class HostileGhostEntity extends AbstractGhostEntity implements Enemy {
+	public HostileGhostEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 22.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.3)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.6)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 4.0)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 32.0);
+				.add(Attributes.MAX_HEALTH, 22.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.3)
+				.add(Attributes.FLYING_SPEED, 0.6)
+				.add(Attributes.ATTACK_DAMAGE, 4.0)
+				.add(Attributes.FOLLOW_RANGE, 32.0);
 	}
 
 	@Override
@@ -43,25 +42,25 @@ public class HostileGhostEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(1, new ChargeGoal(this));
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 12.0f));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, true));
+	protected void registerGoals() {
+		this.goalSelector.addGoal(1, new ChargeGoal(this));
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 12.0f));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
 	}
 
 	@Override
-	public boolean tryAttack(Entity target) {
-		boolean hit = super.tryAttack(target);
+	public boolean doHurtTarget(Entity target) {
+		boolean hit = super.doHurtTarget(target);
 		if (hit && target instanceof LivingEntity le) {
-			le.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 40, 0), this);
+			le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0), this);
 		}
 		return hit;
 	}
 
 	@Override
-	protected boolean isDisallowedInPeaceful() {
+	protected boolean shouldDespawnInPeaceful() {
 		return true;
 	}
 
@@ -87,27 +86,27 @@ public class HostileGhostEntity extends AbstractGhostEntity implements Monster {
 
 		public ChargeGoal(AbstractGhostEntity ghost) {
 			this.ghost = ghost;
-			this.setControls(EnumSet.of(Goal.Control.MOVE, Goal.Control.LOOK));
+			this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
 		}
 
 		@Override
-		public boolean canStart() {
+		public boolean canUse() {
 			LivingEntity t = ghost.getTarget();
 			return t != null && t.isAlive();
 		}
 
 		@Override
 		public void start() {
-			ghost.setAttacking(true);
+			ghost.setAggressive(true);
 		}
 
 		@Override
 		public void stop() {
-			ghost.setAttacking(false);
+			ghost.setAggressive(false);
 		}
 
 		@Override
-		public boolean shouldRunEveryTick() {
+		public boolean requiresUpdateEveryTick() {
 			return true;
 		}
 
@@ -115,13 +114,13 @@ public class HostileGhostEntity extends AbstractGhostEntity implements Monster {
 		public void tick() {
 			LivingEntity t = ghost.getTarget();
 			if (t == null) return;
-			ghost.getLookControl().lookAt(t, 30f, 30f);
-			Vec3d aim = t.getPos().add(0, t.getHeight() * 0.5, 0);
+			ghost.getLookControl().setLookAt(t, 30f, 30f);
+			Vec3 aim = t.position().add(0, t.getBbHeight() * 0.5, 0);
 			ghost.flyTo(aim, 1.0);
 			if (cooldown > 0) cooldown--;
-			if (cooldown == 0 && ghost.squaredDistanceTo(t) < 3.2 && ghost.canSee(t)) {
-				ghost.swingHand(ghost.getActiveHand());
-				ghost.tryAttack(t);
+			if (cooldown == 0 && ghost.distanceToSqr(t) < 3.2 && ghost.hasLineOfSight(t)) {
+				ghost.swing(ghost.getUsedItemHand());
+				ghost.doHurtTarget(t);
 				cooldown = 20;
 			}
 		}

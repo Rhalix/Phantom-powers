@@ -1,25 +1,24 @@
 package com.phantompowers;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-
+import net.minecraft.world.level.saveddata.SavedData;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
 /** Saves ghost data for every player inside the world save. */
-public class GhostState extends PersistentState {
-	public static final PersistentState.Type<GhostState> TYPE =
-			new PersistentState.Type<>(GhostState::new, GhostState::fromNbt, null);
+public class GhostState extends SavedData {
+	public static final com.phantompowers.compat.SavedFactory<GhostState> TYPE =
+			new com.phantompowers.compat.SavedFactory<>(GhostState::new, GhostState::fromNbt, null);
 
 	private final Map<UUID, GhostData> players = new HashMap<>();
 
 	public static GhostState of(MinecraftServer server) {
-		return server.getOverworld().getPersistentStateManager().getOrCreate(TYPE, "phantom_ghosts");
+		return server.overworld().getDataStorage().computeIfAbsent(TYPE.load(), TYPE.create(), "phantom_ghosts");
 	}
 
 	public GhostData data(UUID id) {
@@ -28,28 +27,28 @@ public class GhostState extends PersistentState {
 
 	public void reset(UUID id) {
 		players.remove(id);
-		markDirty();
+		setDirty();
 	}
 
 	@Override
-	public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
-		NbtList list = new NbtList();
+	public CompoundTag save(CompoundTag nbt) {
+		ListTag list = new ListTag();
 		players.forEach((id, data) -> {
-			NbtCompound entry = data.toNbt();
-			entry.putUuid("id", id);
+			CompoundTag entry = data.toNbt();
+			entry.putUUID("id", id);
 			list.add(entry);
 		});
 		nbt.put("players", list);
 		return nbt;
 	}
 
-	public static GhostState fromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
+	public static GhostState fromNbt(CompoundTag nbt, HolderLookup.Provider registryLookup) {
 		GhostState state = new GhostState();
-		NbtList list = nbt.getList("players", NbtElement.COMPOUND_TYPE);
+		ListTag list = nbt.getList("players", Tag.TAG_COMPOUND);
 		for (int i = 0; i < list.size(); i++) {
-			NbtCompound entry = list.getCompound(i);
-			if (entry.containsUuid("id")) {
-				state.players.put(entry.getUuid("id"), GhostData.fromNbt(entry));
+			CompoundTag entry = list.getCompound(i);
+			if (entry.hasUUID("id")) {
+				state.players.put(entry.getUUID("id"), GhostData.fromNbt(entry));
 			}
 		}
 		return state;

@@ -1,14 +1,13 @@
 package com.phantompowers.client;
 
 import com.phantompowers.GhostFlags;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Smooth look changes. While the transformation rings (or the suit bands) sweep over a player, everything the
@@ -50,12 +49,12 @@ public final class LookTransition {
 	}
 
 	public static void tick() {
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		ACTIVE.entrySet().removeIf(en -> {
 			T t = en.getValue();
 			t.age++;
 			if (t.age <= t.duration) return false;
-			Entity e = mc.world == null ? null : mc.world.getEntityById(en.getKey());
+			Entity e = mc.level == null ? null : mc.level.getEntity(en.getKey());
 			return e == null || t.age > t.duration + GRACE || current(e) == t.after;
 		});
 	}
@@ -70,16 +69,16 @@ public final class LookTransition {
 
 	/** The look the server says this player has right now. */
 	public static int current(Entity e) {
-		if (GhostFlags.CLIENT_GHOSTS.contains(e.getUuid())) return GHOST;
-		if (GhostFlags.CLIENT_SUITED.contains(e.getUuid())) return SUIT;
+		if (GhostFlags.CLIENT_GHOSTS.contains(e.getUUID())) return GHOST;
+		if (GhostFlags.CLIENT_SUITED.contains(e.getUUID())) return SUIT;
 		return HUMAN;
 	}
 
-	public static Identifier texture(AbstractClientPlayerEntity player, int look) {
-		Identifier own = player.getSkinTextures().texture();
+	public static ResourceLocation texture(AbstractClientPlayer player, int look) {
+		ResourceLocation own = player.getSkinTextureLocation();
 		return switch (look) {
 			case GHOST -> {
-				Identifier g = GhostSkins.skin(own);
+				ResourceLocation g = GhostSkins.skin(own);
 				yield g != null ? g : own;
 			}
 			case SUIT -> GhostFlags.suitSkin.apply(player);
@@ -93,8 +92,8 @@ public final class LookTransition {
 	 */
 	public static double[] band(Entity e, T t, float partial) {
 		float p = Math.min(1f, (t.age + partial) / t.duration);
-		Vec3d pos = e.getLerpedPos(partial);
-		double h = e.getHeight();
+		Vec3 pos = e.getPosition(partial);
+		double h = e.getBbHeight();
 		if (p >= 1f) return new double[]{-1e9, 1e9};
 		if (t.suitSweep) {
 			float lt = Math.min(1f, p / 0.55f);
@@ -113,6 +112,6 @@ public final class LookTransition {
 
 	/** Camera height, to turn world heights into the camera-relative heights the renderer works in. */
 	public static double camY() {
-		return MinecraftClient.getInstance().gameRenderer.getCamera().getPos().y;
+		return Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().y;
 	}
 }

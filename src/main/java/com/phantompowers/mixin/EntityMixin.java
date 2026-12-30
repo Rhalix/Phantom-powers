@@ -1,14 +1,14 @@
 package com.phantompowers.mixin;
 
 import com.phantompowers.GhostFlags;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.MovementType;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,53 +26,53 @@ public abstract class EntityMixin {
 	 *  - while flying, you can rise and drop through anything
 	 */
 	@Inject(method = "move", at = @At("HEAD"), cancellable = true)
-	private void phantom$phaseMove(MovementType type, Vec3d movement, CallbackInfo ci) {
+	private void phantom$phaseMove(MoverType type, Vec3 movement, CallbackInfo ci) {
 		Entity self = (Entity) (Object) this;
 		if (GhostFlags.isHost(self)) {
-			self.noClip = true;
+			self.noPhysics = true;
 			return;
 		}
 		if (!GhostFlags.isIntangible(self)) return;
-		self.noClip = true;
-		if (type != MovementType.SELF && type != MovementType.PLAYER) return;
+		self.noPhysics = true;
+		if (type != MoverType.SELF && type != MoverType.PLAYER) return;
 		ci.cancel();
 
-		boolean flying = self instanceof PlayerEntity p && p.getAbilities().flying;
+		boolean flying = self instanceof Player p && p.getAbilities().flying;
 		// Sneak + G is how you grab things, so holding something never makes you sink
-		boolean sinking = !flying && self.isSneaking() && !GhostFlags.isHolding(self);
+		boolean sinking = !flying && self.isShiftKeyDown() && !GhostFlags.isHolding(self);
 		double dy = movement.y;
 		if (sinking) {
 			dy = Math.max(Math.min(dy, -0.15), -0.35);
-			Vec3d v = self.getVelocity();
-			self.setVelocity(v.x, Math.max(v.y, -0.35), v.z);
+			Vec3 v = self.getDeltaMovement();
+			self.setDeltaMovement(v.x, Math.max(v.y, -0.35), v.z);
 		}
 
 		if (!flying && !sinking && dy != 0) {
-			Box moved = self.getBoundingBox().offset(movement.x, 0, movement.z);
-			Iterable<VoxelShape> shapes = self.getWorld().getBlockCollisions(self, moved.stretch(0, dy, 0));
-			double allowed = VoxelShapes.calculateMaxOffset(Direction.Axis.Y, moved, shapes, dy);
+			AABB moved = self.getBoundingBox().move(movement.x, 0, movement.z);
+			Iterable<VoxelShape> shapes = self.level().getBlockCollisions(self, moved.expandTowards(0, dy, 0));
+			double allowed = Shapes.collide(Direction.Axis.Y, moved, shapes, dy);
 			boolean hit = Math.abs(allowed - dy) > 1.0E-7;
 			self.setOnGround(hit && dy < 0);
 			if (hit) {
-				Vec3d v = self.getVelocity();
-				self.setVelocity(v.x, 0, v.z);
+				Vec3 v = self.getDeltaMovement();
+				self.setDeltaMovement(v.x, 0, v.z);
 			}
 			dy = allowed;
 		} else {
 			self.setOnGround(false);
 		}
-		self.setPosition(self.getX() + movement.x, self.getY() + dy, self.getZ() + movement.z);
+		self.setPos(self.getX() + movement.x, self.getY() + dy, self.getZ() + movement.z);
 		self.fallDistance = 0;
 	}
 
 	/** Possessed hosts float while the ghost steers them. */
-	@Inject(method = "hasNoGravity", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "isNoGravity", at = @At("HEAD"), cancellable = true)
 	private void phantom$float(CallbackInfoReturnable<Boolean> cir) {
 		if (GhostFlags.isHost((Entity) (Object) this)) cir.setReturnValue(true);
 	}
 
 	/** No suffocating inside walls while intangible. */
-	@Inject(method = "isInsideWall", at = @At("HEAD"), cancellable = true)
+	@Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
 	private void phantom$notInWall(CallbackInfoReturnable<Boolean> cir) {
 		Entity self = (Entity) (Object) this;
 		if (GhostFlags.isIntangible(self) || GhostFlags.isHost(self)) cir.setReturnValue(false);

@@ -1,53 +1,52 @@
 package com.phantompowers;
 
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.world.World;
-
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 
 /** The Rage Amulet: a ghost artifact that feeds on anger. Right-click to draw on its rage for a burst of strength and speed. */
 public class RageAmuletItem extends Item {
-	public RageAmuletItem(Settings settings) {
+	public RageAmuletItem(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-		ItemStack stack = user.getStackInHand(hand);
-		if (world instanceof ServerWorld w) {
-			user.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, 200, 1));
-			user.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 200, 0));
-			user.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 200, 0));
-			w.spawnParticles(ParticleTypes.SOUL_FIRE_FLAME, user.getX(), user.getY() + 1, user.getZ(), 40, 0.5, 0.8, 0.5, 0.06);
-			w.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.ENTITY_ENDER_DRAGON_GROWL, SoundCategory.PLAYERS, 0.8f, 1.6f);
-			user.sendMessage(Text.literal("The amulet fills you with rage!").formatted(Formatting.RED), true);
-			user.getItemCooldownManager().set(this, 20 * 60);
+	public InteractionResultHolder<ItemStack> use(Level world, Player user, InteractionHand hand) {
+		ItemStack stack = user.getItemInHand(hand);
+		if (world instanceof ServerLevel w) {
+			user.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 200, 1));
+			user.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, 0));
+			user.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 0));
+			w.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, user.getX(), user.getY() + 1, user.getZ(), 40, 0.5, 0.8, 0.5, 0.06);
+			w.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.ENDER_DRAGON_GROWL, SoundSource.PLAYERS, 0.8f, 1.6f);
+			user.displayClientMessage(Component.literal("The amulet fills you with rage!").withStyle(ChatFormatting.RED), true);
+			user.getCooldowns().addCooldown(this, 20 * 60);
 		}
-		return TypedActionResult.success(stack, world.isClient);
+		return InteractionResultHolder.sidedSuccess(stack, world.isClientSide);
 	}
 
 	@Override
-	public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.literal("A ghost artifact that feeds on anger").formatted(Formatting.GRAY));
-		tooltip.add(Text.literal("Right-click: rage boost (strength, speed, resistance)").formatted(Formatting.DARK_GRAY));
-		tooltip.add(Text.literal("Cooldown: 60s").formatted(Formatting.DARK_GRAY));
+	public void appendHoverText(ItemStack stack, @javax.annotation.Nullable net.minecraft.world.level.Level context, List<Component> tooltip, TooltipFlag type) {
+		tooltip.add(Component.literal("A ghost artifact that feeds on anger").withStyle(ChatFormatting.GRAY));
+		tooltip.add(Component.literal("Right-click: rage boost (strength, speed, resistance)").withStyle(ChatFormatting.DARK_GRAY));
+		tooltip.add(Component.literal("Cooldown: 60s").withStyle(ChatFormatting.DARK_GRAY));
 	}
 
 	@Override
-	public boolean hasGlint(ItemStack stack) {
+	public boolean isFoil(ItemStack stack) {
 		return true;
 	}
 }

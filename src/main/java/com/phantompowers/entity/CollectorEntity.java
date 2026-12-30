@@ -2,38 +2,37 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModEntities;
 import com.phantompowers.ModSounds;
-import net.minecraft.block.Blocks;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.boss.BossBar;
-import net.minecraft.entity.boss.ServerBossBar;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.damage.DamageTypes;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.mob.Monster;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The Collector: a gaunt ghost explorer in a pith helmet, with a backpack of glowing specimen jars, a giant net on a
@@ -43,144 +42,144 @@ import net.minecraft.world.World;
  * launcher and blinking short-range teleports. In story mode he can't be destroyed: beat him until he's dazed, then
  * trap him. Round one of the story he's simply too well armoured to hurt.
  */
-public class CollectorEntity extends AbstractGhostEntity implements Monster {
+public class CollectorEntity extends AbstractGhostEntity implements Enemy {
 	public static final String STORY_TAG = "phantom_story_collector";
 	/** Story round one: untouchable; he chases you until you reach safety. */
 	public static final String CHASE_TAG = "phantom_story_collector_chase";
-	private static final TrackedData<Boolean> UPGRADED = DataTracker.registerData(CollectorEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final TrackedData<Boolean> DAZED = DataTracker.registerData(CollectorEntity.class, TrackedDataHandlerRegistry.BOOLEAN);
-	private static final TrackedData<Integer> POSE = DataTracker.registerData(CollectorEntity.class, TrackedDataHandlerRegistry.INTEGER);
-	private final ServerBossBar bossBar = new ServerBossBar(Text.literal("Skulker (stage 1)").formatted(Formatting.GOLD),
-			BossBar.Color.YELLOW, BossBar.Style.NOTCHED_10);
+	private static final EntityDataAccessor<Boolean> UPGRADED = SynchedEntityData.defineId(CollectorEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Boolean> DAZED = SynchedEntityData.defineId(CollectorEntity.class, EntityDataSerializers.BOOLEAN);
+	private static final EntityDataAccessor<Integer> DATA_POSE = SynchedEntityData.defineId(CollectorEntity.class, EntityDataSerializers.INT);
+	private final ServerBossEvent bossBar = new ServerBossEvent(Component.literal("Skulker (stage 1)").withStyle(ChatFormatting.GOLD),
+			BossEvent.BossBarColor.YELLOW, BossEvent.BossBarOverlay.NOTCHED_10);
 	private int jarCooldown = 30, cageCooldown = 160, yankCooldown = 90, swipeCooldown = 20, rocketCooldown = 70, blinkCooldown = 120, repath, tauntCooldown = 60;
 	private int throwAnim, swipeAnim;
 
-	public CollectorEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public CollectorEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.experiencePoints = 120;
+		this.xpReward = 120;
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 200.0)
-				.add(EntityAttributes.GENERIC_ARMOR, 6.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.32)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.7)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 6.0)
-				.add(EntityAttributes.GENERIC_KNOCKBACK_RESISTANCE, 0.6)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 48.0);
+				.add(Attributes.MAX_HEALTH, 200.0)
+				.add(Attributes.ARMOR, 6.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.32)
+				.add(Attributes.FLYING_SPEED, 0.7)
+				.add(Attributes.ATTACK_DAMAGE, 6.0)
+				.add(Attributes.KNOCKBACK_RESISTANCE, 0.6)
+				.add(Attributes.FOLLOW_RANGE, 48.0);
 	}
 
 	@Override
-	protected void initDataTracker(DataTracker.Builder builder) {
-		super.initDataTracker(builder);
-		builder.add(UPGRADED, false);
-		builder.add(DAZED, false);
-		builder.add(POSE, 0);
+	protected void defineSynchedData() {
+		super.defineSynchedData();
+		this.entityData.define(UPGRADED, false);
+		this.entityData.define(DAZED, false);
+		this.entityData.define(DATA_POSE, 0);
 	}
 
 	public boolean upgraded() {
-		return dataTracker.get(UPGRADED);
+		return entityData.get(UPGRADED);
 	}
 
 	public boolean dazed() {
-		return dataTracker.get(DAZED);
+		return entityData.get(DAZED);
 	}
 
 	/** Client animation: 1..14 = throwing, 101..112 = net swipe. */
 	public int pose() {
-		return dataTracker.get(POSE);
+		return entityData.get(DATA_POSE);
 	}
 
 	public boolean storyMode() {
-		return getCommandTags().contains(STORY_TAG);
+		return getTags().contains(STORY_TAG);
 	}
 
 	public boolean chasing() {
-		return getCommandTags().contains(CHASE_TAG);
+		return getTags().contains(CHASE_TAG);
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 32.0f));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, false));
+	protected void registerGoals() {
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 32.0f));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
 	}
 
 	@Override
 	public void tick() {
 		super.tick();
-		if (!getWorld().isClient) return;
+		if (!level().isClientSide) return;
 		if (dazed()) {
-			double a = age * 0.3;
-			getWorld().addParticle(ParticleTypes.WAX_ON, getX() + Math.cos(a) * 0.6, getY() + getHeight() + 0.2, getZ() + Math.sin(a) * 0.6, 0, 0, 0);
+			double a = tickCount * 0.3;
+			level().addParticle(ParticleTypes.WAX_ON, getX() + Math.cos(a) * 0.6, getY() + getBbHeight() + 0.2, getZ() + Math.sin(a) * 0.6, 0, 0, 0);
 		} else if (upgraded() && random.nextInt(3) == 0) {
-			getWorld().addParticle(ParticleTypes.ELECTRIC_SPARK, getX() + (random.nextDouble() - 0.5), getY() + 1.2 + random.nextDouble(), getZ() + (random.nextDouble() - 0.5), 0, 0, 0);
+			level().addParticle(ParticleTypes.ELECTRIC_SPARK, getX() + (random.nextDouble() - 0.5), getY() + 1.2 + random.nextDouble(), getZ() + (random.nextDouble() - 0.5), 0, 0, 0);
 		}
 	}
 
 	@Override
-	public boolean damage(DamageSource source, float amount) {
-		if (source.isOf(DamageTypes.GENERIC_KILL)) return super.damage(source, amount);
+	public boolean hurt(DamageSource source, float amount) {
+		if (source.is(DamageTypes.GENERIC_KILL)) return super.hurt(source, amount);
 		if (dazed()) return false;
 		if (chasing()) {
 			// round one: his armour shrugs everything off
-			if (source.getAttacker() instanceof ServerPlayerEntity p && age % 10 == 0)
-				p.sendMessage(Text.literal("Your attacks bounce off his armour! Run for the Ghost Lab!").formatted(Formatting.RED), true);
-			getWorld().playSound(null, getX(), getY(), getZ(), SoundEvents.ITEM_SHIELD_BLOCK, SoundCategory.HOSTILE, 1f, 1.2f);
+			if (source.getEntity() instanceof ServerPlayer p && tickCount % 10 == 0)
+				p.displayClientMessage(Component.literal("Your attacks bounce off his armour! Run for the Ghost Lab!").withStyle(ChatFormatting.RED), true);
+			level().playSound(null, getX(), getY(), getZ(), SoundEvents.SHIELD_BLOCK, SoundSource.HOSTILE, 1f, 1.2f);
 			return false;
 		}
 		if (storyMode()) {
 			float floor = getMaxHealth() * 0.15f;
 			if (getHealth() - amount <= floor) {
-				boolean hit = super.damage(source, Math.max(0, getHealth() - floor));
+				boolean hit = super.hurt(source, Math.max(0, getHealth() - floor));
 				setHealth(Math.max(getHealth(), floor));
-				if (getWorld() instanceof ServerWorld w) daze(w);
+				if (level() instanceof ServerLevel w) daze(w);
 				return hit;
 			}
 		}
-		return super.damage(source, amount);
+		return super.hurt(source, amount);
 	}
 
-	private void daze(ServerWorld w) {
+	private void daze(ServerLevel w) {
 		if (dazed()) return;
-		dataTracker.set(DAZED, true);
+		entityData.set(DAZED, true);
 		setTarget(null);
-		bossBar.setName(Text.literal("Skulker: DAZED (trap him with a Thermos!)").formatted(Formatting.YELLOW, Formatting.BOLD));
-		bossBar.setColor(BossBar.Color.YELLOW);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_IRON_GOLEM_DAMAGE, SoundCategory.HOSTILE, 1.5f, 0.7f);
-		say(w, "My armour... my beautiful collection...", Formatting.YELLOW, false);
+		bossBar.setName(Component.literal("Skulker: DAZED (trap him with a Thermos!)").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		bossBar.setColor(BossEvent.BossBarColor.YELLOW);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.IRON_GOLEM_DAMAGE, SoundSource.HOSTILE, 1.5f, 0.7f);
+		say(w, "My armour... my beautiful collection...", ChatFormatting.YELLOW, false);
 	}
 
 	@Override
-	protected void mobTick() {
-		super.mobTick();
-		bossBar.setPercent(getHealth() / getMaxHealth());
-		if (!(getWorld() instanceof ServerWorld w)) return;
+	protected void customServerAiStep() {
+		super.customServerAiStep();
+		bossBar.setProgress(getHealth() / getMaxHealth());
+		if (!(level() instanceof ServerLevel w)) return;
 		if (throwAnim > 0) throwAnim--;
 		if (swipeAnim > 0) swipeAnim--;
-		dataTracker.set(POSE, swipeAnim > 0 ? 100 + swipeAnim : throwAnim);
+		entityData.set(DATA_POSE, swipeAnim > 0 ? 100 + swipeAnim : throwAnim);
 		if (dazed()) {
 			setTarget(null);
-			setVelocity(getVelocity().multiply(0.5).add(0, Math.sin(age * 0.15) * 0.01, 0));
+			setDeltaMovement(getDeltaMovement().scale(0.5).add(0, Math.sin(tickCount * 0.15) * 0.01, 0));
 			return;
 		}
 		if (!upgraded() && !chasing() && getHealth() <= getMaxHealth() * 0.5f) upgrade(w);
 		LivingEntity target = getTarget();
 		if (target == null || !target.isAlive()) return;
-		getLookControl().lookAt(target, 30f, 30f);
+		getLookControl().setLookAt(target, 30f, 30f);
 		float speed = upgraded() ? 0.65f : 1f;
-		double dist2 = squaredDistanceTo(target);
+		double dist2 = distanceToSqr(target);
 		if (--repath <= 0) {
 			repath = 20;
 			// stalk: circle at net's length, sometimes closing in
 			boolean close = chasing() || random.nextInt(3) == 0;
-			Vec3d away = getPos().subtract(target.getPos()).multiply(1, 0, 1);
-			away = away.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : away.normalize();
-			away = away.rotateY((float) ((random.nextDouble() - 0.5) * 1.2));
-			Vec3d spot = clampToHome(target.getPos().add(away.multiply(close ? 2.5 : 7.0)).add(0, 1.0, 0));
-			getMoveControl().moveTo(spot.x, spot.y, spot.z, chasing() ? 0.9 : 1.1);
+			Vec3 away = position().subtract(target.position()).multiply(1, 0, 1);
+			away = away.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : away.normalize();
+			away = away.yRot((float) ((random.nextDouble() - 0.5) * 1.2));
+			Vec3 spot = clampToHome(target.position().add(away.scale(close ? 2.5 : 7.0)).add(0, 1.0, 0));
+			getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, chasing() ? 0.9 : 1.1);
 		}
 		if (--swipeCooldown <= 0 && dist2 < 3.5 * 3.5) {
 			swipeCooldown = (int) (28 * speed);
@@ -215,105 +214,105 @@ public class CollectorEntity extends AbstractGhostEntity implements Monster {
 					: upgraded()
 					? new String[]{"Your friend's gadget makes a FINE upgrade!", "Scheduled capture in three... two...", "Upgraded and unstoppable!"}
 					: new String[]{"Hold still! I only need you in one piece... mostly.", "Rare. Unique. MINE.", "You'll look splendid in a jar."};
-			say(w, lines[random.nextInt(lines.length)], upgraded() ? Formatting.AQUA : Formatting.GOLD, true);
+			say(w, lines[random.nextInt(lines.length)], upgraded() ? ChatFormatting.AQUA : ChatFormatting.GOLD, true);
 		}
 	}
 
 	/** Sticky specimen jars: they shatter into goo that slows you down. */
-	public void throwJars(ServerWorld w, LivingEntity target, int count) {
+	public void throwJars(ServerLevel w, LivingEntity target, int count) {
 		throwAnim = 14;
 		for (int i = 0; i < count; i++) {
 			FoodProjectileEntity jar = new FoodProjectileEntity(ModEntities.FOOD_PROJECTILE, this, w, upgraded() ? 5f : chasing() ? 2f : 4f);
 			jar.setItem(new ItemStack(Items.GLASS_BOTTLE));
-			Vec3d from = getEyePos().add(getRotationVec(1f).multiply(0.8));
-			jar.setPosition(from.x, from.y - 0.3, from.z);
-			Vec3d to = target.getPos().add(0, target.getHeight() * 0.6, 0).subtract(from);
+			Vec3 from = getEyePosition().add(getViewVector(1f).scale(0.8));
+			jar.setPos(from.x, from.y - 0.3, from.z);
+			Vec3 to = target.position().add(0, target.getBbHeight() * 0.6, 0).subtract(from);
 			double flat = Math.sqrt(to.x * to.x + to.z * to.z);
-			Vec3d dir = new Vec3d(to.x, to.y + flat * 0.12, to.z).normalize().rotateY((float) ((i - (count - 1) / 2.0) * 0.2));
-			jar.setVelocity(dir.x, dir.y, dir.z, 1.1f, 2f);
-			w.spawnEntity(jar);
+			Vec3 dir = new Vec3(to.x, to.y + flat * 0.12, to.z).normalize().yRot((float) ((i - (count - 1) / 2.0) * 0.2));
+			jar.shoot(dir.x, dir.y, dir.z, 1.1f, 2f);
+			w.addFreshEntity(jar);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_SPLASH_POTION_THROW, SoundCategory.HOSTILE, 1.4f, 0.8f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.SPLASH_POTION_THROW, SoundSource.HOSTILE, 1.4f, 0.8f);
 	}
 
 	/** A sweep of the big net. */
-	public void netSwipe(ServerWorld w, LivingEntity target) {
+	public void netSwipe(ServerLevel w, LivingEntity target) {
 		swipeAnim = 12;
-		target.damage(getDamageSources().mobAttack(this), chasing() ? 3f : upgraded() ? 8f : 6f);
-		Vec3d dir = target.getPos().subtract(getPos()).multiply(1, 0, 1);
-		dir = dir.lengthSquared() < 1.0E-4 ? new Vec3d(1, 0, 0) : dir.normalize();
-		target.takeKnockback(0.8, -dir.x, -dir.z);
-		target.velocityModified = true;
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_PLAYER_ATTACK_SWEEP, SoundCategory.HOSTILE, 1.2f, 0.8f);
+		target.hurt(damageSources().mobAttack(this), chasing() ? 3f : upgraded() ? 8f : 6f);
+		Vec3 dir = target.position().subtract(position()).multiply(1, 0, 1);
+		dir = dir.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : dir.normalize();
+		target.knockback(0.8, -dir.x, -dir.z);
+		target.hurtMarked = true;
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.HOSTILE, 1.2f, 0.8f);
 	}
 
 	/** Snags you in the net and hauls you in. */
-	public void yank(ServerWorld w, LivingEntity target) {
+	public void yank(ServerLevel w, LivingEntity target) {
 		swipeAnim = 12;
-		Vec3d pull = getPos().subtract(target.getPos()).normalize().multiply(1.6);
-		target.setVelocity(pull.x, 0.5, pull.z);
-		target.velocityModified = true;
+		Vec3 pull = position().subtract(target.position()).normalize().scale(1.6);
+		target.setDeltaMovement(pull.x, 0.5, pull.z);
+		target.hurtMarked = true;
 		for (int i = 0; i < 12; i++) {
-			Vec3d p = target.getPos().lerp(getPos(), i / 12.0).add(0, 1.2, 0);
-			w.spawnParticles(ParticleTypes.CRIT, p.x, p.y, p.z, 1, 0, 0, 0, 0);
+			Vec3 p = target.position().lerp(position(), i / 12.0).add(0, 1.2, 0);
+			w.sendParticles(ParticleTypes.CRIT, p.x, p.y, p.z, 1, 0, 0, 0, 0);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_FISHING_BOBBER_RETRIEVE, SoundCategory.HOSTILE, 1.5f, 0.7f);
-		say(w, "Gotcha!", upgraded() ? Formatting.AQUA : Formatting.GOLD, true);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.FISHING_BOBBER_RETRIEVE, SoundSource.HOSTILE, 1.5f, 0.7f);
+		say(w, "Gotcha!", upgraded() ? ChatFormatting.AQUA : ChatFormatting.GOLD, true);
 	}
 
 	/** Bars spring up around you, like a specimen cage. */
-	public void cage(ServerWorld w, LivingEntity target) {
+	public void cage(ServerLevel w, LivingEntity target) {
 		BossMoves.cage(w, target, Blocks.IRON_BARS, 60);
-		w.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.BLOCK_IRON_DOOR_CLOSE, SoundCategory.HOSTILE, 1.5f, 0.8f);
-		say(w, "Into the cage with you!", upgraded() ? Formatting.AQUA : Formatting.GOLD, true);
+		w.playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.IRON_DOOR_CLOSE, SoundSource.HOSTILE, 1.5f, 0.8f);
+		say(w, "Into the cage with you!", upgraded() ? ChatFormatting.AQUA : ChatFormatting.GOLD, true);
 	}
 
 	/** Upgraded only: a volley from the shoulder launcher. */
-	public void rockets(ServerWorld w, LivingEntity target) {
-		Vec3d from = getEyePos().add(0, 0.3, 0);
+	public void rockets(ServerLevel w, LivingEntity target) {
+		Vec3 from = getEyePosition().add(0, 0.3, 0);
 		for (int i = 0; i < 2; i++) {
 			WyvernFireballEntity r = new WyvernFireballEntity(ModEntities.WYVERN_FIREBALL, this, w, 5f);
-			r.setPosition(from.x, from.y, from.z);
-			Vec3d dir = target.getPos().add(0, target.getHeight() * 0.5, 0).subtract(from).normalize().rotateY((i - 0.5f) * 0.25f);
-			r.setVelocity(dir.x, dir.y, dir.z, 1.2f, 1f);
-			w.spawnEntity(r);
+			r.setPos(from.x, from.y, from.z);
+			Vec3 dir = target.position().add(0, target.getBbHeight() * 0.5, 0).subtract(from).normalize().yRot((i - 0.5f) * 0.25f);
+			r.shoot(dir.x, dir.y, dir.z, 1.2f, 1f);
+			w.addFreshEntity(r);
 		}
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH, SoundCategory.HOSTILE, 1.6f, 0.7f);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.HOSTILE, 1.6f, 0.7f);
 	}
 
 	/** Upgraded only: the tablet glitches him to wherever "the schedule" says you'll be. */
-	public void blink(ServerWorld w, LivingEntity target) {
-		w.spawnParticles(ParticleTypes.PORTAL, getX(), getY() + 1, getZ(), 30, 0.4, 0.8, 0.4, 0.3);
+	public void blink(ServerLevel w, LivingEntity target) {
+		w.sendParticles(ParticleTypes.PORTAL, getX(), getY() + 1, getZ(), 30, 0.4, 0.8, 0.4, 0.3);
 		BossMoves.blinkBehind(w, this, target, 3.0);
-		w.spawnParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 1, getZ(), 30, 0.4, 0.8, 0.4, 0.2);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.HOSTILE, 1.2f, 1.4f);
+		w.sendParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 1, getZ(), 30, 0.4, 0.8, 0.4, 0.2);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 1.2f, 1.4f);
 	}
 
 	/** Stage two. */
-	private void upgrade(ServerWorld w) {
-		dataTracker.set(UPGRADED, true);
+	private void upgrade(ServerLevel w) {
+		entityData.set(UPGRADED, true);
 		heal(getMaxHealth() * 0.1f);
-		bossBar.setName(Text.literal("Skulker: UPGRADED (stage 2)").formatted(Formatting.AQUA, Formatting.BOLD));
-		bossBar.setColor(BossBar.Color.BLUE);
-		w.spawnParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 1.2, getZ(), 80, 0.8, 1, 0.8, 0.3);
-		w.playSound(null, getX(), getY(), getZ(), SoundEvents.BLOCK_BEACON_ACTIVATE, SoundCategory.HOSTILE, 2f, 1.4f);
-		for (ServerPlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 48 * 48)) {
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket(5, 50, 15));
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.TitleS2CPacket(Text.literal("STAGE 2").formatted(Formatting.RED, Formatting.BOLD)));
-			p.networkHandler.sendPacket(new net.minecraft.network.packet.s2c.play.SubtitleS2CPacket(Text.literal("Skulker is Upgraded!").formatted(Formatting.AQUA)));
+		bossBar.setName(Component.literal("Skulker: UPGRADED (stage 2)").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD));
+		bossBar.setColor(BossEvent.BossBarColor.BLUE);
+		w.sendParticles(ParticleTypes.ELECTRIC_SPARK, getX(), getY() + 1.2, getZ(), 80, 0.8, 1, 0.8, 0.3);
+		w.playSound(null, getX(), getY(), getZ(), SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 2f, 1.4f);
+		for (ServerPlayer p : w.getPlayers(p -> p.distanceToSqr(this) < 48 * 48)) {
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(5, 50, 15));
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(Component.literal("STAGE 2").withStyle(ChatFormatting.RED, ChatFormatting.BOLD)));
+			p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.literal("Skulker is Upgraded!").withStyle(ChatFormatting.AQUA)));
 		}
 		org.slf4j.LoggerFactory.getLogger("phantom").info("Skulker got Upgraded (stage two)");
-		say(w, "Let's see what this little gadget can do... OH, how DELIGHTFUL!", Formatting.AQUA, false);
+		say(w, "Let's see what this little gadget can do... OH, how DELIGHTFUL!", ChatFormatting.AQUA, false);
 	}
 
-	private void say(ServerWorld w, String line, Formatting color, boolean actionBar) {
-		for (ServerPlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 48 * 48)) {
-			p.sendMessage(Text.literal("The Collector: \"" + line + "\"").formatted(color, Formatting.BOLD), actionBar);
+	private void say(ServerLevel w, String line, ChatFormatting color, boolean actionBar) {
+		for (ServerPlayer p : w.getPlayers(p -> p.distanceToSqr(this) < 48 * 48)) {
+			p.displayClientMessage(Component.literal("The Collector: \"" + line + "\"").withStyle(color, ChatFormatting.BOLD), actionBar);
 		}
 	}
 
 	/** Used by the CI test: try every move once. */
-	public void testMoves(ServerWorld w, LivingEntity target) {
+	public void testMoves(ServerLevel w, LivingEntity target) {
 		throwJars(w, target, 2);
 		netSwipe(w, target);
 		yank(w, target);
@@ -323,44 +322,44 @@ public class CollectorEntity extends AbstractGhostEntity implements Monster {
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Upgraded", upgraded());
 		nbt.putBoolean("Dazed", dazed());
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
-		if (nbt.getBoolean("Upgraded")) dataTracker.set(UPGRADED, true);
-		if (nbt.getBoolean("Dazed")) dataTracker.set(DAZED, true);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
+		if (nbt.getBoolean("Upgraded")) entityData.set(UPGRADED, true);
+		if (nbt.getBoolean("Dazed")) entityData.set(DAZED, true);
 	}
 
 	@Override
-	public void onStartedTrackingBy(ServerPlayerEntity player) {
-		super.onStartedTrackingBy(player);
+	public void startSeenByPlayer(ServerPlayer player) {
+		super.startSeenByPlayer(player);
 		{ if (!showcase()) bossBar.addPlayer(player); }
 	}
 
 	@Override
-	public void onStoppedTrackingBy(ServerPlayerEntity player) {
-		super.onStoppedTrackingBy(player);
+	public void stopSeenByPlayer(ServerPlayer player) {
+		super.stopSeenByPlayer(player);
 		bossBar.removePlayer(player);
 	}
 
 	@Override
-	public boolean cannotDespawn() {
+	public boolean requiresCustomPersistence() {
 		return true;
 	}
 
 	@Override
-	protected boolean isDisallowedInPeaceful() {
+	protected boolean shouldDespawnInPeaceful() {
 		return !storyMode();
 	}
 
 	@Override
 	protected SoundEvent getAmbientSound() {
-		return SoundEvents.ENTITY_PILLAGER_AMBIENT;
+		return SoundEvents.PILLAGER_AMBIENT;
 	}
 
 	@Override

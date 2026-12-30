@@ -1,22 +1,21 @@
 package com.phantompowers.world;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.registry.RegistryWrapper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.PersistentState;
-
+import net.minecraft.world.level.saveddata.SavedData;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /** Remembers which Ghost Zone door leads to which room. */
-public class RoomState extends PersistentState {
-	public static final PersistentState.Type<RoomState> TYPE =
-			new PersistentState.Type<>(RoomState::new, RoomState::fromNbt, null);
+public class RoomState extends SavedData {
+	public static final com.phantompowers.compat.SavedFactory<RoomState> TYPE =
+			new com.phantompowers.compat.SavedFactory<>(RoomState::new, RoomState::fromNbt, null);
 
 	public static final class Room {
 		public int index;
@@ -37,7 +36,7 @@ public class RoomState extends PersistentState {
 
 	public void markPrison(long key) {
 		prisons.add(key);
-		markDirty();
+		setDirty();
 	}
 	private final List<Room> rooms = new ArrayList<>();
 	private final Map<Long, Long> bossTimes = new HashMap<>();
@@ -50,11 +49,11 @@ public class RoomState extends PersistentState {
 
 	public void markBoss(long key, long now) {
 		bossTimes.put(key, now);
-		markDirty();
+		setDirty();
 	}
 
 	public static RoomState of(MinecraftServer server) {
-		return server.getOverworld().getPersistentStateManager().getOrCreate(TYPE, "phantom_rooms");
+		return server.overworld().getDataStorage().computeIfAbsent(TYPE.load(), TYPE.create(), "phantom_rooms");
 	}
 
 	public Room roomFor(String doorKey) {
@@ -65,7 +64,7 @@ public class RoomState extends PersistentState {
 			Room r = new Room();
 			r.index = i;
 			rooms.add(r);
-			markDirty();
+			setDirty();
 		}
 		return rooms.get(i);
 	}
@@ -75,13 +74,13 @@ public class RoomState extends PersistentState {
 	}
 
 	@Override
-	public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
-		NbtCompound d = new NbtCompound();
+	public CompoundTag save(CompoundTag nbt) {
+		CompoundTag d = new CompoundTag();
 		doors.forEach(d::putInt);
 		nbt.put("doors", d);
-		NbtList list = new NbtList();
+		ListTag list = new ListTag();
 		for (Room r : rooms) {
-			NbtCompound n = new NbtCompound();
+			CompoundTag n = new CompoundTag();
 			n.putInt("index", r.index);
 			n.putBoolean("built", r.built);
 			n.putString("name", r.name);
@@ -102,20 +101,20 @@ public class RoomState extends PersistentState {
 		return nbt;
 	}
 
-	public static RoomState fromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
+	public static RoomState fromNbt(CompoundTag nbt, HolderLookup.Provider lookup) {
 		RoomState s = new RoomState();
-		NbtCompound d = nbt.getCompound("doors");
-		for (String k : d.getKeys()) s.doors.put(k, d.getInt(k));
-		NbtList list = nbt.getList("rooms", NbtElement.COMPOUND_TYPE);
+		CompoundTag d = nbt.getCompound("doors");
+		for (String k : d.getAllKeys()) s.doors.put(k, d.getInt(k));
+		ListTag list = nbt.getList("rooms", Tag.TAG_COMPOUND);
 		for (int i = 0; i < list.size(); i++) {
-			NbtCompound n = list.getCompound(i);
+			CompoundTag n = list.getCompound(i);
 			Room r = new Room();
 			r.index = n.getInt("index");
 			r.built = n.getBoolean("built");
 			r.name = n.getString("name");
 			if (n.contains("returnDim")) {
 				r.returnDim = n.getString("returnDim");
-				r.returnPos = BlockPos.fromLong(n.getLong("returnPos"));
+				r.returnPos = BlockPos.of(n.getLong("returnPos"));
 			}
 			r.ex = n.getDouble("ex");
 			r.ey = n.getDouble("ey");

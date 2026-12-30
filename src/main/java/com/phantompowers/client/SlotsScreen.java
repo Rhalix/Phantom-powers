@@ -2,9 +2,10 @@ package com.phantompowers.client;
 
 import com.phantompowers.GhostPowers;
 import com.phantompowers.Slots;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import com.phantompowers.client.GhostlyUi.GhostButton;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * Power Slots: pick which four powers go on your four slot keys (and, for ghost hunters, which suit gadget goes
@@ -17,7 +18,7 @@ public class SlotsScreen extends Screen {
 	private int selected;
 
 	public SlotsScreen(Screen parent) {
-		super(Text.literal("Power Slots"));
+		super(Component.literal("Power Slots"));
 		this.parent = parent;
 		this.mode = ClientGhost.powers ? 0 : 1;
 	}
@@ -32,7 +33,7 @@ public class SlotsScreen extends Screen {
 	}
 
 	private void rebuild() {
-		clearChildren();
+		clearWidgets();
 		build();
 	}
 
@@ -42,9 +43,9 @@ public class SlotsScreen extends Screen {
 
 	private void build() {
 		int acc = accent();
-		var g = addDrawableChild(new GhostlyUi.GhostButton(left + 12, top + 26, 110, 16, Text.literal("Ghost Powers"), b -> { mode = 0; rebuild(); }, GhostlyUi.GREEN));
+		var g = addRenderableWidget(new GhostlyUi.GhostButton(left + 12, top + 26, 110, 16, Component.literal("Ghost Powers"), b -> { mode = 0; rebuild(); }, GhostlyUi.GREEN));
 		g.active = ClientGhost.powers && mode != 0;
-		var hb = addDrawableChild(new GhostlyUi.GhostButton(left + 126, top + 26, 110, 16, Text.literal("Hunter Gadgets"), b -> { mode = 1; rebuild(); }, GhostlyUi.CYAN));
+		var hb = addRenderableWidget(new GhostlyUi.GhostButton(left + 126, top + 26, 110, 16, Component.literal("Hunter Gadgets"), b -> { mode = 1; rebuild(); }, GhostlyUi.CYAN));
 		hb.active = mode != 1;
 		// the four slots
 		int sw = (w - 24 - 18) / 4;
@@ -52,8 +53,8 @@ public class SlotsScreen extends Screen {
 			final int slot = i;
 			String key = PhantomClient.keyName(PhantomClient.SLOT[i]);
 			String what = mode == 0 ? (ClientSlots.slots[i] >= 0 ? GhostPowers.NAMES[ClientSlots.slots[i]] : "(empty)") : Slots.GADGETS[ClientSlots.gadgets[i]];
-			var btn = addDrawableChild(new GhostlyUi.GhostButton(left + 12 + i * (sw + 6), top + 62, sw, 30,
-					Text.literal("[" + key + "] " + textRenderer.trimToWidth(what, sw - 26)), b -> { selected = slot; rebuild(); }, i == selected ? 0xFFE680 : acc));
+			var btn = addRenderableWidget(new GhostlyUi.GhostButton(left + 12 + i * (sw + 6), top + 62, sw, 30,
+					Component.literal("[" + key + "] " + font.plainSubstrByWidth(what, sw - 26)), b -> { selected = slot; rebuild(); }, i == selected ? 0xFFE680 : acc));
 		}
 		// choices for the selected slot
 		int y = top + 112, x = left + 12, cw = (w - 24 - 8) / 3;
@@ -63,21 +64,21 @@ public class SlotsScreen extends Screen {
 				if (!ClientGhost.has(s)) continue;
 				final int skill = s;
 				int bx = x + (n % 3) * (cw + 4), by = y + (n / 3) * 20;
-				addDrawableChild(new GhostlyUi.GhostButton(bx, by, cw, 18, Text.literal(textRenderer.trimToWidth(GhostPowers.NAMES[s], cw - 6)),
+				addRenderableWidget(new GhostlyUi.GhostButton(bx, by, cw, 18, Component.literal(font.plainSubstrByWidth(GhostPowers.NAMES[s], cw - 6)),
 						b -> MenuNet.send(2, selected * 64 + skill, "ghost"), GhostPowers.darkOnly(s) ? GhostlyUi.PINK : GhostlyUi.GREEN));
 				n++;
 			}
-			addDrawableChild(new GhostlyUi.GhostButton(left + 12, top + h - 30, 80, 18, Text.literal("Empty slot"), b -> MenuNet.send(2, selected * 64 + 63, "ghost"), 0x8899AA));
+			addRenderableWidget(new GhostlyUi.GhostButton(left + 12, top + h - 30, 80, 18, Component.literal("Empty slot"), b -> MenuNet.send(2, selected * 64 + 63, "ghost"), 0x8899AA));
 		} else {
 			for (int gd = 0; gd < Slots.GADGETS.length; gd++) {
 				final int gadget = gd;
 				int bx = x + (n % 2) * ((w - 28) / 2 + 4), by = y + (n / 2) * 22;
-				addDrawableChild(new GhostlyUi.GhostButton(bx, by, (w - 28) / 2, 18, Text.literal(Slots.GADGETS[gd]),
+				addRenderableWidget(new GhostlyUi.GhostButton(bx, by, (w - 28) / 2, 18, Component.literal(Slots.GADGETS[gd]),
 						b -> MenuNet.send(2, selected * 64 + gadget, "hunter"), GhostlyUi.CYAN));
 				n++;
 			}
 		}
-		addDrawableChild(new GhostlyUi.GhostButton(left + w - 70, top + h - 30, 60, 18, Text.literal("Back"), b -> client.setScreen(parent), 0x8899AA));
+		addRenderableWidget(new GhostlyUi.GhostButton(left + w - 70, top + h - 30, 60, 18, Component.literal("Back"), b -> minecraft.setScreen(parent), 0x8899AA));
 	}
 
 	@Override
@@ -91,19 +92,24 @@ public class SlotsScreen extends Screen {
 
 	private int lastSeen;
 
-	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		super.renderBackground(ctx, mouseX, mouseY, delta);
+		public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		super.renderBackground(ctx);
 		int acc = accent();
 		GhostlyUi.panel(ctx, left, top, w, h, acc);
-		GhostlyUi.title(ctx, textRenderer, "POWER SLOTS", left + w / 2, top + 10, acc);
-		ctx.drawTextWithShadow(textRenderer, mode == 0 ? "Your 4 power keys" : "Suit gadget keys (when your Hunter Suit is on)", left + 12, top + 50, 0xFFA8C8B8);
-		ctx.drawTextWithShadow(textRenderer, "Put in slot " + (selected + 1) + ":", left + 12, top + 100, 0xFFFFE680);
-		if (mode == 0 && !ClientGhost.powers) ctx.drawTextWithShadow(textRenderer, "You don't have ghost powers yet.", left + 12, top + 116, 0xFF7A9A8E);
+		GhostlyUi.title(ctx, font, "POWER SLOTS", left + w / 2, top + 10, acc);
+		ctx.drawString(font, mode == 0 ? "Your 4 power keys" : "Suit gadget keys (when your Hunter Suit is on)", left + 12, top + 50, 0xFFA8C8B8);
+		ctx.drawString(font, "Put in slot " + (selected + 1) + ":", left + 12, top + 100, 0xFFFFE680);
+		if (mode == 0 && !ClientGhost.powers) ctx.drawString(font, "You don't have ghost powers yet.", left + 12, top + 116, 0xFF7A9A8E);
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
+	}
+
+	@Override
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx, mouseX, mouseY, delta);
+		super.render(ctx, mouseX, mouseY, delta);
 	}
 }

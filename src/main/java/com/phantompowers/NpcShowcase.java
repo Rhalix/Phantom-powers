@@ -1,17 +1,19 @@
 package com.phantompowers;
 
+import com.phantompowers.entity.AbstractGhostEntity;
+import com.phantompowers.entity.RoomGhostEntity;
 import com.phantompowers.entity.TownspersonEntity;
-import net.minecraft.entity.Entity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.TypeFilter;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * /npcs: lines up one of every person model in the mod (the story characters, their dance outfits and the everyday
@@ -41,76 +43,76 @@ public final class NpcShowcase {
 		return l;
 	}
 
-	private static String ownTag(ServerPlayerEntity p) {
-		return TAG + "_" + p.getUuidAsString();
+	private static String ownTag(ServerPlayer p) {
+		return TAG + "_" + p.getStringUUID();
 	}
 
 	/** Put away this player's line-up. Returns how many were removed. */
-	public static int clear(ServerPlayerEntity p) {
+	public static int clear(ServerPlayer p) {
 		int n = 0;
-		for (ServerWorld w : p.getServer().getWorlds())
-			for (Entity e : w.getEntitiesByType(TypeFilter.instanceOf(TownspersonEntity.class), v -> v.getCommandTags().contains(ownTag(p)))) {
+		for (ServerLevel w : p.getServer().getAllLevels())
+			for (Entity e : w.getEntities(EntityTypeTest.forClass(TownspersonEntity.class), v -> v.getTags().contains(ownTag(p)))) {
 				e.discard();
 				n++;
 			}
 		return n;
 	}
 
-	public static int show(ServerPlayerEntity p) {
+	public static int show(ServerPlayer p) {
 		clear(p);
-		ServerWorld w = p.getServerWorld();
+		ServerLevel w = p.serverLevel();
 		List<Look> looks = looks();
 		// two rows across in front of you, facing you
-		Vec3d fwd = Vec3d.fromPolar(0, p.getYaw()).normalize();
-		Vec3d side = new Vec3d(-fwd.z, 0, fwd.x);
+		Vec3 fwd = Vec3.directionFromRotation(0, p.getYRot()).normalize();
+		Vec3 side = new Vec3(-fwd.z, 0, fwd.x);
 		int perRow = (looks.size() + 1) / 2;
-		float faceYaw = p.getYaw() + 180f;
+		float faceYaw = p.getYRot() + 180f;
 		int made = 0;
 		for (int i = 0; i < looks.size(); i++) {
 			Look look = looks.get(i);
 			int row = i / perRow, col = i % perRow;
-			Vec3d at = p.getPos().add(fwd.multiply(5 + row * 3)).add(side.multiply((col - (perRow - 1) / 2.0) * 1.8));
-			BlockPos spot = standingSpot(w, BlockPos.ofFloored(at));
+			Vec3 at = p.position().add(fwd.scale(5 + row * 3)).add(side.scale((col - (perRow - 1) / 2.0) * 1.8));
+			BlockPos spot = standingSpot(w, BlockPos.containing(at));
 			TownspersonEntity v = ModEntities.TOWNSPERSON.create(w);
 			if (v == null) continue;
 			v.setVariant(look.variant());
 			v.setFormalOutfit(look.formal());
-			v.refreshPositionAndAngles(at.x, spot.getY(), at.z, faceYaw, 0f);
-			v.setHeadYaw(faceYaw);
-			v.setBodyYaw(faceYaw);
-			v.setCustomName(Text.literal(look.name()).formatted(look.formal() ? Formatting.LIGHT_PURPLE : Formatting.WHITE));
+			v.moveTo(at.x, spot.getY(), at.z, faceYaw, 0f);
+			v.setYHeadRot(faceYaw);
+			v.setYBodyRot(faceYaw);
+			v.setCustomName(Component.literal(look.name()).withStyle(look.formal() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.WHITE));
 			v.setCustomNameVisible(true);
-			v.setAiDisabled(true);
+			v.setNoAi(true);
 			v.setInvulnerable(true);
-			v.setPersistent();
-			v.addCommandTag(TAG);
-			v.addCommandTag(ownTag(p));
-			if (w.spawnEntity(v)) made++;
+			v.setPersistenceRequired();
+			v.addTag(TAG);
+			v.addTag(ownTag(p));
+			if (w.addFreshEntity(v)) made++;
 		}
 		final int count = made;
-		p.sendMessage(Text.literal("Showing all " + count + " people models. ").formatted(Formatting.GREEN)
-				.append(Text.literal("/npcs clear").formatted(Formatting.YELLOW)).append(Text.literal(" puts them away.").formatted(Formatting.GREEN)), false);
+		p.displayClientMessage(Component.literal("Showing all " + count + " people models. ").withStyle(ChatFormatting.GREEN)
+				.append(Component.literal("/npcs clear").withStyle(ChatFormatting.YELLOW)).append(Component.literal(" puts them away.").withStyle(ChatFormatting.GREEN)), false);
 		return count;
 	}
 
 	/** The nearest place to stand (two blocks of room over solid ground), looking a few blocks up and down. */
-	private static BlockPos standingSpot(ServerWorld w, BlockPos base) {
+	private static BlockPos standingSpot(ServerLevel w, BlockPos base) {
 		for (int r = 0; r <= 6; r++)
 			for (int dy : new int[]{r, -r}) {
-				BlockPos q = base.up(dy);
-				if (w.getBlockState(q).getCollisionShape(w, q).isEmpty() && w.getBlockState(q.up()).getCollisionShape(w, q.up()).isEmpty()
-						&& w.getBlockState(q).getFluidState().isEmpty() && !w.getBlockState(q.down()).getCollisionShape(w, q.down()).isEmpty())
+				BlockPos q = base.above(dy);
+				if (w.getBlockState(q).getCollisionShape(w, q).isEmpty() && w.getBlockState(q.above()).getCollisionShape(w, q.above()).isEmpty()
+						&& w.getBlockState(q).getFluidState().isEmpty() && !w.getBlockState(q.below()).getCollisionShape(w, q.below()).isEmpty())
 					return q;
 			}
 		return base;
 	}
 	// ------------------------------------------------------------------ /ghosts
 
-	private static String ghostTag(ServerPlayerEntity p) {
-		return TAG + "_ghosts_" + p.getUuidAsString();
+	private static String ghostTag(ServerPlayer p) {
+		return TAG + "_ghosts_" + p.getStringUUID();
 	}
 
-	private static List<net.minecraft.entity.EntityType<? extends com.phantompowers.entity.AbstractGhostEntity>> ghostTypes() {
+	private static List<net.minecraft.world.entity.EntityType<? extends com.phantompowers.entity.AbstractGhostEntity>> ghostTypes() {
 		return List.of(ModEntities.HOSTILE_GHOST, ModEntities.FRIENDLY_GHOST, ModEntities.GHOUL, ModEntities.SPECTER_KNIGHT,
 				ModEntities.LOST_SOUL, ModEntities.GHOST_YETI, ModEntities.SHADE, ModEntities.GHOST_JAILER, ModEntities.CRATE_KING,
 				ModEntities.VOLTAGE, ModEntities.WISHKEEPER, ModEntities.REV, ModEntities.ROXY, ModEntities.CHEF_GHOULASH,
@@ -118,11 +120,11 @@ public final class NpcShowcase {
 	}
 
 	/** Put away this player's ghost line-up. */
-	public static int clearGhosts(ServerPlayerEntity p) {
+	public static int clearGhosts(ServerPlayer p) {
 		int n = 0;
 		String tag = ghostTag(p);
-		for (ServerWorld w : p.getServer().getWorlds())
-			for (Entity e : w.getEntitiesByType(TypeFilter.instanceOf(com.phantompowers.entity.AbstractGhostEntity.class), v -> v.getCommandTags().contains(tag))) {
+		for (ServerLevel w : p.getServer().getAllLevels())
+			for (Entity e : w.getEntities(EntityTypeTest.forClass(com.phantompowers.entity.AbstractGhostEntity.class), v -> v.getTags().contains(tag))) {
 				e.discard();
 				n++;
 			}
@@ -130,9 +132,9 @@ public final class NpcShowcase {
 	}
 
 	/** One of every ghost (and every room ghost) in rows in front of you, frozen in place with name tags. */
-	public static int showGhosts(ServerPlayerEntity p) {
+	public static int showGhosts(ServerPlayer p) {
 		clearGhosts(p);
-		ServerWorld w = p.getServerWorld();
+		ServerLevel w = p.serverLevel();
 		List<com.phantompowers.entity.AbstractGhostEntity> ghosts = new ArrayList<>();
 		for (var type : ghostTypes()) {
 			var g = type.create(w);
@@ -142,18 +144,18 @@ public final class NpcShowcase {
 			var g = ModEntities.ROOM_GHOST.create(w);
 			if (g == null) continue;
 			g.setVariant(i);
-			g.setCustomName(Text.literal(com.phantompowers.entity.RoomGhostEntity.NAMES[i]).formatted(Formatting.AQUA));
+			g.setCustomName(Component.literal(com.phantompowers.entity.RoomGhostEntity.NAMES[i]).withStyle(ChatFormatting.AQUA));
 			ghosts.add(g);
 		}
-		Vec3d fwd = Vec3d.fromPolar(0, p.getYaw()).normalize();
-		Vec3d side = new Vec3d(-fwd.z, 0, fwd.x);
-		float faceYaw = p.getYaw() + 180f;
+		Vec3 fwd = Vec3.directionFromRotation(0, p.getYRot()).normalize();
+		Vec3 side = new Vec3(-fwd.z, 0, fwd.x);
+		float faceYaw = p.getYRot() + 180f;
 		double rowWidth = 26, across = 0, depth = 0, rowStart = 5;
 		List<Object[]> row = new ArrayList<>();
 		List<Object[]> placed = new ArrayList<>();
 		// lay them out in rows, giving the big ones (the dragon, Lunch Lady's meat monster) more room
 		for (var g : ghosts) {
-			double wdt = Math.max(1.2, g.getWidth()) + 1.2;
+			double wdt = Math.max(1.2, g.getBbWidth()) + 1.2;
 			if (across + wdt > rowWidth && !row.isEmpty()) {
 				placed.addAll(centre(row, across, rowStart + depth / 2));
 				rowStart += depth + 1.5;
@@ -170,24 +172,24 @@ public final class NpcShowcase {
 		for (Object[] o : placed) {
 			var g = (com.phantompowers.entity.AbstractGhostEntity) o[0];
 			double sideOff = (double) o[1], fwdOff = (double) o[2];
-			Vec3d at = p.getPos().add(fwd.multiply(fwdOff)).add(side.multiply(sideOff));
-			BlockPos spot = standingSpot(w, BlockPos.ofFloored(at));
-			g.refreshPositionAndAngles(at.x, spot.getY(), at.z, faceYaw, 0f);
-			g.setHeadYaw(faceYaw);
-			g.setBodyYaw(faceYaw);
-			if (!g.hasCustomName()) g.setCustomName(g.getType().getName().copy().formatted(Formatting.GREEN));
+			Vec3 at = p.position().add(fwd.scale(fwdOff)).add(side.scale(sideOff));
+			BlockPos spot = standingSpot(w, BlockPos.containing(at));
+			g.moveTo(at.x, spot.getY(), at.z, faceYaw, 0f);
+			g.setYHeadRot(faceYaw);
+			g.setYBodyRot(faceYaw);
+			if (!g.hasCustomName()) g.setCustomName(g.getType().getDescription().copy().withStyle(ChatFormatting.GREEN));
 			g.setCustomNameVisible(true);
-			g.setAiDisabled(true);
+			g.setNoAi(true);
 			g.setInvulnerable(true);
-			g.setPersistent();
+			g.setPersistenceRequired();
 			g.setSilent(true);
-			g.addCommandTag(TAG);
-			g.addCommandTag(ghostTag(p));
-			if (w.spawnEntity(g)) made++;
+			g.addTag(TAG);
+			g.addTag(ghostTag(p));
+			if (w.addFreshEntity(g)) made++;
 		}
 		final int count = made;
-		p.sendMessage(Text.literal("Showing all " + count + " ghost models. ").formatted(Formatting.GREEN)
-				.append(Text.literal("/ghosts clear").formatted(Formatting.YELLOW)).append(Text.literal(" puts them away.").formatted(Formatting.GREEN)), false);
+		p.displayClientMessage(Component.literal("Showing all " + count + " ghost models. ").withStyle(ChatFormatting.GREEN)
+				.append(Component.literal("/ghosts clear").withStyle(ChatFormatting.YELLOW)).append(Component.literal(" puts them away.").withStyle(ChatFormatting.GREEN)), false);
 		return count;
 	}
 

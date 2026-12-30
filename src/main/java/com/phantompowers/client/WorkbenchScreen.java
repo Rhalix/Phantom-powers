@@ -2,17 +2,16 @@ package com.phantompowers.client;
 
 import com.phantompowers.HunterPaint;
 import com.phantompowers.network.WorkbenchPayload;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
+import com.phantompowers.compat.ClientPlayNetworking;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import com.phantompowers.compat.CustomData;
 
 /**
  * The Hunter Workbench: hold your gear (Ghost Blaster, Ecto Launcher, Thermos, Hunter Suit pack or Hover Glider),
@@ -26,19 +25,19 @@ public class WorkbenchScreen extends Screen {
 	private float hue = 0.55f, sat = 0.7f, val = 0.8f;
 	private int dragging;
 	private int sqX, sqY, sqW, sqH, hueY;
-	private ButtonWidget paintBtn, stripBtn, upgradeBtn, missileBtn, cannonBtn;
+	private Button paintBtn, stripBtn, upgradeBtn, missileBtn, cannonBtn;
 
 	public WorkbenchScreen(BlockPos pos) {
-		super(Text.literal("Hunter Workbench"));
+		super(Component.literal("Hunter Workbench"));
 		this.pos = pos;
 	}
 
 	private ItemStack held() {
-		return client != null && client.player != null ? client.player.getMainHandStack() : ItemStack.EMPTY;
+		return minecraft != null && minecraft.player != null ? minecraft.player.getMainHandItem() : ItemStack.EMPTY;
 	}
 
 	private int color() {
-		return MathHelper.hsvToRgb(Math.min(hue, 0.9999f), sat, val) & 0xFFFFFF;
+		return Mth.hsvToRgb(Math.min(hue, 0.9999f), sat, val) & 0xFFFFFF;
 	}
 
 	@Override
@@ -60,21 +59,20 @@ public class WorkbenchScreen extends Screen {
 		sqH = 60;
 		hueY = sqY + sqH + 5;
 		int by = top + panelH - 50;
-		paintBtn = addDrawableChild(ButtonWidget.builder(Text.literal("Paint it"), b -> send(0, color())).dimensions(sqX, by - 2, 74, 20).build());
-		stripBtn = addDrawableChild(ButtonWidget.builder(Text.literal("Factory finish"), b -> send(0, -1)).dimensions(sqX + 78, by - 2, Math.min(100, sqW - 78), 20).build());
-		upgradeBtn = addDrawableChild(ButtonWidget.builder(Text.literal("Upgrade"), b -> send(1, 0)).dimensions(left + 10, top + panelH - 28, 100, 20).build());
-		missileBtn = addDrawableChild(ButtonWidget.builder(Text.literal("+Missiles"), b -> send(2, 0)).dimensions(left + 114, top + panelH - 28, 70, 20).build());
-		cannonBtn = addDrawableChild(ButtonWidget.builder(Text.literal("+Cannons"), b -> send(2, 1)).dimensions(left + 188, top + panelH - 28, 70, 20).build());
-		addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> close()).dimensions(left + panelW - 70, top + panelH - 28, 60, 20).build());
+		paintBtn = addRenderableWidget(Button.builder(Component.literal("Paint it"), b -> send(0, color())).bounds(sqX, by - 2, 74, 20).build());
+		stripBtn = addRenderableWidget(Button.builder(Component.literal("Factory finish"), b -> send(0, -1)).bounds(sqX + 78, by - 2, Math.min(100, sqW - 78), 20).build());
+		upgradeBtn = addRenderableWidget(Button.builder(Component.literal("Upgrade"), b -> send(1, 0)).bounds(left + 10, top + panelH - 28, 100, 20).build());
+		missileBtn = addRenderableWidget(Button.builder(Component.literal("+Missiles"), b -> send(2, 0)).bounds(left + 114, top + panelH - 28, 70, 20).build());
+		cannonBtn = addRenderableWidget(Button.builder(Component.literal("+Cannons"), b -> send(2, 1)).bounds(left + 188, top + panelH - 28, 70, 20).build());
+		addRenderableWidget(Button.builder(Component.literal("Done"), b -> onClose()).bounds(left + panelW - 70, top + panelH - 28, 60, 20).build());
 	}
 
 	private void send(int action, int value) {
 		ClientPlayNetworking.send(new WorkbenchPayload(pos, action, value));
 	}
 
-	@Override
-	public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
-		super.renderBackground(ctx, mouseX, mouseY, delta);
+		public void renderBackground(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		super.renderBackground(ctx);
 		for (int i = 4; i >= 1; i--) ctx.fill(left - i, top - i, left + panelW + i, top + panelH + i, (0x10 * (5 - i)) << 24 | 0x66E0FF);
 		ctx.fillGradient(left, top, left + panelW, top + panelH, 0xF0101820, 0xF0080C10);
 		ctx.fill(left, top, left + panelW, top + 2, 0xFF66E0FF);
@@ -84,68 +82,69 @@ public class WorkbenchScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+	public void render(GuiGraphics ctx, int mouseX, int mouseY, float delta) {
+		this.renderBackground(ctx, mouseX, mouseY, delta);
 		ItemStack s = held();
 		boolean paintable = HunterPaint.paintable(s), upgradable = HunterPaint.upgradable(s);
 		paintBtn.active = paintable;
 		stripBtn.active = paintable && HunterPaint.paint(s) >= 0;
 		int tier = upgradable ? HunterPaint.tier(s) : 0;
 		upgradeBtn.active = upgradable && tier < HunterPaint.MAX_TIER;
-		upgradeBtn.setMessage(Text.literal(!upgradable ? "Upgrade" : tier >= HunterPaint.MAX_TIER ? "Maxed out" : "Upgrade to Lv " + (tier + 1)));
-		boolean suit = s.isOf(com.phantompowers.ModItems.HUNTER_SUIT);
+		upgradeBtn.setMessage(Component.literal(!upgradable ? "Upgrade" : tier >= HunterPaint.MAX_TIER ? "Maxed out" : "Upgrade to Lv " + (tier + 1)));
+		boolean suit = s.is(com.phantompowers.ModItems.HUNTER_SUIT);
 		missileBtn.visible = cannonBtn.visible = suit;
 		missileBtn.active = suit && !com.phantompowers.HunterGear.hasMissiles(s);
 		cannonBtn.active = suit && !com.phantompowers.HunterGear.hasCannons(s);
 		super.render(ctx, mouseX, mouseY, delta);
 		if (suit && (missileBtn.isHovered() || cannonBtn.isHovered())) {
 			int g = missileBtn.isHovered() ? 0 : 1;
-			ctx.drawTooltip(textRenderer, java.util.List.of(Text.literal(g == 0 ? "Build wrist missiles into the suit" : "Build backpack cannons into the suit"),
-					Text.literal("Cost: " + HunterPaint.costText(HunterPaint.gadgetCost(g))).formatted(net.minecraft.util.Formatting.GRAY)), mouseX, mouseY);
+			ctx.renderComponentTooltip(font, java.util.List.of(Component.literal(g == 0 ? "Build wrist missiles into the suit" : "Build backpack cannons into the suit"),
+					Component.literal("Cost: " + HunterPaint.costText(HunterPaint.gadgetCost(g))).withStyle(net.minecraft.ChatFormatting.GRAY)), mouseX, mouseY);
 		}
-		ctx.drawCenteredTextWithShadow(textRenderer, "HUNTER WORKBENCH", left + panelW / 2, top + 9, 0xFF66E0FF);
+		ctx.drawCenteredString(font, "HUNTER WORKBENCH", left + panelW / 2, top + 9, 0xFF66E0FF);
 
 		// big preview of the held item, wearing the colour you're about to paint
 		if (!s.isEmpty()) {
 			ItemStack preview = s.copy();
 			if (paintable) {
-				NbtCompound n = preview.getOrDefault(DataComponentTypes.CUSTOM_DATA, NbtComponent.DEFAULT).copyNbt();
+				CompoundTag n = com.phantompowers.compat.CustomData.get(preview).copyTag();
 				n.putInt("Paint", color());
-				preview.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(n));
+				com.phantompowers.compat.CustomData.set(preview, CustomData.of(n));
 			}
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(left + 60 - 32, top + 34, 0);
-			ctx.getMatrices().scale(4f, 4f, 1f);
-			ctx.drawItem(preview, 0, 0);
-			ctx.getMatrices().pop();
-			drawFit(ctx, s.getName().getString(), left + 60, top + 104, 100, 0xFFFFFFFF);
+			ctx.pose().pushPose();
+			ctx.pose().translate(left + 60 - 32, top + 34, 0);
+			ctx.pose().scale(4f, 4f, 1f);
+			ctx.renderItem(preview, 0, 0);
+			ctx.pose().popPose();
+			drawFit(ctx, s.getHoverName().getString(), left + 60, top + 104, 100, 0xFFFFFFFF);
 		} else {
 			drawFit(ctx, "Hold your gear", left + 60, top + 60, 100, 0xFFB8C8D0);
 		}
 		if (!paintable && !s.isEmpty()) drawFit(ctx, "Can't be painted", left + 60, top + 116, 100, 0xFFFF8866);
 		if (upgradable) {
 			drawFit(ctx, "Level " + tier + " / " + HunterPaint.MAX_TIER, left + 60, top + 116, 100, 0xFFFFE066);
-			String what = s.isOf(com.phantompowers.ModItems.HUNTER_SUIT) ? "+armor, health, damage" : s.isOf(com.phantompowers.ModItems.HOVER_GLIDER) ? "+speed, laser power" : "+25% damage per level";
+			String what = s.is(com.phantompowers.ModItems.HUNTER_SUIT) ? "+armor, health, damage" : s.is(com.phantompowers.ModItems.HOVER_GLIDER) ? "+speed, laser power" : "+25% damage per level";
 			drawFit(ctx, what, left + 60, top + 128, 100, 0xFF9AB4C0);
 			if (tier < HunterPaint.MAX_TIER) {
-				ctx.getMatrices().push();
-				ctx.getMatrices().translate(left + 10, top + panelH - 44, 0);
-				ctx.getMatrices().scale(0.7f, 0.7f, 1f);
-				ctx.drawTextWithShadow(textRenderer, "Cost: " + HunterPaint.costText(tier + 1), 0, 0, 0xFFD8E4EA);
-				ctx.getMatrices().pop();
+				ctx.pose().pushPose();
+				ctx.pose().translate(left + 10, top + panelH - 44, 0);
+				ctx.pose().scale(0.7f, 0.7f, 1f);
+				ctx.drawString(font, "Cost: " + HunterPaint.costText(tier + 1), 0, 0, 0xFFD8E4EA);
+				ctx.pose().popPose();
 			}
 		}
 
 		// colour picker
 		ctx.fill(sqX - 1, sqY - 1, sqX + sqW + 1, sqY + sqH + 1, 0xFF000000);
 		for (int x = 0; x < sqW; x++) {
-			int bright = 0xFF000000 | (MathHelper.hsvToRgb(Math.min(hue, 0.9999f), x / (float) (sqW - 1), 1f) & 0xFFFFFF);
+			int bright = 0xFF000000 | (Mth.hsvToRgb(Math.min(hue, 0.9999f), x / (float) (sqW - 1), 1f) & 0xFFFFFF);
 			ctx.fillGradient(sqX + x, sqY, sqX + x + 1, sqY + sqH, bright, 0xFF000000);
 		}
 		int mx = sqX + (int) (sat * (sqW - 1)), my = sqY + (int) ((1 - val) * (sqH - 1));
 		ctx.fill(mx - 2, my - 2, mx + 3, my + 3, 0xFFFFFFFF);
 		ctx.fill(mx - 1, my - 1, mx + 2, my + 2, 0xFF000000 | color());
 		ctx.fill(sqX - 1, hueY - 1, sqX + sqW + 1, hueY + 7, 0xFF000000);
-		for (int x = 0; x < sqW; x++) ctx.fill(sqX + x, hueY, sqX + x + 1, hueY + 6, 0xFF000000 | (MathHelper.hsvToRgb(x / (float) (sqW - 1), 1f, 1f) & 0xFFFFFF));
+		for (int x = 0; x < sqW; x++) ctx.fill(sqX + x, hueY, sqX + x + 1, hueY + 6, 0xFF000000 | (Mth.hsvToRgb(x / (float) (sqW - 1), 1f, 1f) & 0xFFFFFF));
 		int hx = sqX + (int) (hue * (sqW - 1));
 		ctx.fill(hx - 1, hueY - 2, hx + 2, hueY + 8, 0xFFFFFFFF);
 		int swY = hueY + 12, sw = Math.max(8, sqW / SWATCHES.length);
@@ -154,17 +153,17 @@ public class WorkbenchScreen extends Screen {
 			ctx.fill(x, swY, x + sw - 2, swY + 12, 0xFF000000);
 			ctx.fill(x + 1, swY + 1, x + sw - 3, swY + 11, 0xFF000000 | SWATCHES[i]);
 		}
-		ctx.drawTextWithShadow(textRenderer, String.format("#%06X", color()), sqX, sqY - 11, 0xFFD8E4EA);
+		ctx.drawString(font, String.format("#%06X", color()), sqX, sqY - 11, 0xFFD8E4EA);
 	}
 
-	private void drawFit(DrawContext ctx, String str, int cx, int y, int maxW, int color) {
-		int w = textRenderer.getWidth(str);
+	private void drawFit(GuiGraphics ctx, String str, int cx, int y, int maxW, int color) {
+		int w = font.width(str);
 		float k = w > maxW ? maxW / (float) w : 1f;
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(cx, y, 0);
-		ctx.getMatrices().scale(k, k, 1f);
-		ctx.drawTextWithShadow(textRenderer, str, -w / 2, 0, color);
-		ctx.getMatrices().pop();
+		ctx.pose().pushPose();
+		ctx.pose().translate(cx, y, 0);
+		ctx.pose().scale(k, k, 1f);
+		ctx.drawString(font, str, -w / 2, 0, color);
+		ctx.pose().popPose();
 	}
 
 	@Override
@@ -209,15 +208,15 @@ public class WorkbenchScreen extends Screen {
 
 	private void pick(double mx, double my) {
 		if (dragging == 1) {
-			sat = MathHelper.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
-			val = MathHelper.clamp(1f - (float) ((my - sqY) / (sqH - 1)), 0f, 1f);
+			sat = Mth.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
+			val = Mth.clamp(1f - (float) ((my - sqY) / (sqH - 1)), 0f, 1f);
 		} else if (dragging == 2) {
-			hue = MathHelper.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
+			hue = Mth.clamp((float) ((mx - sqX) / (sqW - 1)), 0f, 1f);
 		}
 	}
 
 	@Override
-	public boolean shouldPause() {
+	public boolean isPauseScreen() {
 		return false;
 	}
 }

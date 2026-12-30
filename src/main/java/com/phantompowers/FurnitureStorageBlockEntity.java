@@ -1,26 +1,26 @@
 package com.phantompowers;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventories;
-import net.minecraft.inventory.SimpleInventory;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.NamedScreenHandlerFactory;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
 /** The storage inside a fridge or locker: 27 slots, like a chest. */
-public class FurnitureStorageBlockEntity extends BlockEntity implements NamedScreenHandlerFactory {
-	public final SimpleInventory inventory = new SimpleInventory(27) {
+public class FurnitureStorageBlockEntity extends BlockEntity implements MenuProvider {
+	public final SimpleContainer inventory = new SimpleContainer(27) {
 		@Override
-		public void markDirty() {
-			super.markDirty();
-			FurnitureStorageBlockEntity.this.markDirty();
+		public void setChanged() {
+			super.setChanged();
+			FurnitureStorageBlockEntity.this.setChanged();
 		}
 	};
 
@@ -29,25 +29,25 @@ public class FurnitureStorageBlockEntity extends BlockEntity implements NamedScr
 	}
 
 	@Override
-	public Text getDisplayName() {
-		return getCachedState().getBlock().getName();
+	public Component getDisplayName() {
+		return getBlockState().getBlock().getName();
 	}
 
 	@Override
-	public ScreenHandler createMenu(int syncId, PlayerInventory playerInventory, PlayerEntity player) {
-		return GenericContainerScreenHandler.createGeneric9x3(syncId, playerInventory, inventory);
+	public AbstractContainerMenu createMenu(int syncId, Inventory playerInventory, Player player) {
+		return ChestMenu.threeRows(syncId, playerInventory, inventory);
 	}
 
 	@Override
-	protected void writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
-		super.writeNbt(nbt, lookup);
-		Inventories.writeNbt(nbt, inventory.getHeldStacks(), lookup);
+	protected void saveAdditional(CompoundTag nbt) {
+		super.saveAdditional(nbt);
+		nbt.put("Items", inventory.createTag());
 	}
 
 	@Override
-	protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
-		super.readNbt(nbt, lookup);
-		inventory.getHeldStacks().clear();
-		Inventories.readNbt(nbt, inventory.getHeldStacks(), lookup);
+	public void load(CompoundTag nbt) {
+		super.load(nbt);
+		inventory.clearContent();
+		inventory.fromTag(nbt.getList("Items", net.minecraft.nbt.Tag.TAG_COMPOUND));
 	}
 }

@@ -1,18 +1,17 @@
 package com.phantompowers;
 
 import com.phantompowers.network.PartyPayload;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.damage.DamageSource;
+import com.phantompowers.compat.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.Style;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -48,41 +47,41 @@ public final class Party {
 
 	/** Whoever is really behind this damage: the player, or the owner of their clone / projectile. */
 	private static UUID culprit(DamageSource source) {
-		Entity e = source.getAttacker();
-		if (e instanceof ServerPlayerEntity p) return p.getUuid();
+		Entity e = source.getEntity();
+		if (e instanceof ServerPlayer p) return p.getUUID();
 		if (e instanceof com.phantompowers.entity.PlayerCloneEntity c) return c.ownerId();
-		if (e instanceof net.minecraft.entity.Ownable o && o.getOwner() instanceof ServerPlayerEntity p) return p.getUuid();
+		if (e instanceof net.minecraft.world.entity.TraceableEntity o && o.getOwner() instanceof ServerPlayer p) return p.getUUID();
 		return null;
 	}
 
 	/** Called from the damage hook: false = this hit is between party members, so cancel it. */
 	public static boolean allowDamage(Entity victim, DamageSource source) {
 		if (LEADER_OF.isEmpty()) return true;
-		UUID target = victim instanceof ServerPlayerEntity p ? p.getUuid()
+		UUID target = victim instanceof ServerPlayer p ? p.getUUID()
 				: victim instanceof com.phantompowers.entity.PlayerCloneEntity c ? c.ownerId() : null;
 		if (target == null) return true;
 		return !allies(target, culprit(source));
 	}
 
-	public static void handle(ServerPlayerEntity p, int action, String targetName) {
+	public static void handle(ServerPlayer p, int action, String targetName) {
 		MinecraftServer server = p.getServer();
-		ServerPlayerEntity target = targetName == null || targetName.isEmpty() ? null : server.getPlayerManager().getPlayer(targetName);
+		ServerPlayer target = targetName == null || targetName.isEmpty() ? null : server.getPlayerList().getPlayerByName(targetName);
 		switch (action) {
 			case INVITE -> invite(p, target);
 			case ACCEPT -> accept(p);
 			case DECLINE -> {
-				UUID from = INVITES.remove(p.getUuid());
+				UUID from = INVITES.remove(p.getUUID());
 				if (from != null) {
-					ServerPlayerEntity inviter = server.getPlayerManager().getPlayer(from);
-					if (inviter != null) inviter.sendMessage(Text.literal(p.getName().getString() + " declined your party invite.").formatted(Formatting.GRAY), false);
+					ServerPlayer inviter = server.getPlayerList().getPlayer(from);
+					if (inviter != null) inviter.displayClientMessage(Component.literal(p.getName().getString() + " declined your party invite.").withStyle(ChatFormatting.GRAY), false);
 				}
 			}
-			case LEAVE -> leave(server, p.getUuid(), true);
+			case LEAVE -> leave(server, p.getUUID(), true);
 			case KICK -> {
-				UUID leader = LEADER_OF.get(p.getUuid());
-				if (target != null && leader != null && leader.equals(p.getUuid()) && allies(p.getUuid(), target.getUuid())) {
-					leave(server, target.getUuid(), false);
-					target.sendMessage(Text.literal("You were removed from the party.").formatted(Formatting.YELLOW), false);
+				UUID leader = LEADER_OF.get(p.getUUID());
+				if (target != null && leader != null && leader.equals(p.getUUID()) && allies(p.getUUID(), target.getUUID())) {
+					leave(server, target.getUUID(), false);
+					target.displayClientMessage(Component.literal("You were removed from the party.").withStyle(ChatFormatting.YELLOW), false);
 				}
 			}
 			default -> {}
@@ -90,59 +89,59 @@ public final class Party {
 		send(p);
 	}
 
-	private static void invite(ServerPlayerEntity p, ServerPlayerEntity target) {
+	private static void invite(ServerPlayer p, ServerPlayer target) {
 		if (target == null || target == p) {
-			p.sendMessage(Text.literal("That player isn't online.").formatted(Formatting.RED), true);
+			p.displayClientMessage(Component.literal("That player isn't online.").withStyle(ChatFormatting.RED), true);
 			return;
 		}
-		if (allies(p.getUuid(), target.getUuid())) {
-			p.sendMessage(Text.literal(target.getName().getString() + " is already in your party.").formatted(Formatting.YELLOW), true);
+		if (allies(p.getUUID(), target.getUUID())) {
+			p.displayClientMessage(Component.literal(target.getName().getString() + " is already in your party.").withStyle(ChatFormatting.YELLOW), true);
 			return;
 		}
-		if (partyOf(p.getUuid()).size() >= MAX_SIZE) {
-			p.sendMessage(Text.literal("Your party is full (" + MAX_SIZE + ").").formatted(Formatting.RED), true);
+		if (partyOf(p.getUUID()).size() >= MAX_SIZE) {
+			p.displayClientMessage(Component.literal("Your party is full (" + MAX_SIZE + ").").withStyle(ChatFormatting.RED), true);
 			return;
 		}
-		INVITES.put(target.getUuid(), p.getUuid());
-		INVITE_TIME.put(target.getUuid(), p.getServer().getTicks() + 20L * 120);
-		p.sendMessage(Text.literal("Party invite sent to " + target.getName().getString() + ".").formatted(Formatting.GREEN), true);
-		Text accept = Text.literal("[Accept]").setStyle(Style.EMPTY.withColor(Formatting.GREEN).withBold(true)
+		INVITES.put(target.getUUID(), p.getUUID());
+		INVITE_TIME.put(target.getUUID(), p.getServer().getTickCount() + 20L * 120);
+		p.displayClientMessage(Component.literal("Party invite sent to " + target.getName().getString() + ".").withStyle(ChatFormatting.GREEN), true);
+		Component accept = Component.literal("[Accept]").setStyle(Style.EMPTY.withColor(ChatFormatting.GREEN).withBold(true)
 				.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party accept")));
-		Text decline = Text.literal("[Decline]").setStyle(Style.EMPTY.withColor(Formatting.RED)
+		Component decline = Component.literal("[Decline]").setStyle(Style.EMPTY.withColor(ChatFormatting.RED)
 				.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/party decline")));
-		target.sendMessage(Text.literal(p.getName().getString() + " invited you to their party! ").formatted(Formatting.AQUA)
-				.append(accept).append(Text.literal(" ")).append(decline), false);
-		target.getServerWorld().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.BLOCK_NOTE_BLOCK_CHIME.value(), SoundCategory.PLAYERS, 1f, 1.4f);
+		target.displayClientMessage(Component.literal(p.getName().getString() + " invited you to their party! ").withStyle(ChatFormatting.AQUA)
+				.append(accept).append(Component.literal(" ")).append(decline), false);
+		target.serverLevel().playSound(null, target.getX(), target.getY(), target.getZ(), SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1f, 1.4f);
 		send(target);
 	}
 
-	private static void accept(ServerPlayerEntity p) {
-		UUID from = INVITES.remove(p.getUuid());
-		Long until = INVITE_TIME.remove(p.getUuid());
+	private static void accept(ServerPlayer p) {
+		UUID from = INVITES.remove(p.getUUID());
+		Long until = INVITE_TIME.remove(p.getUUID());
 		MinecraftServer server = p.getServer();
-		if (from == null || until == null || server.getTicks() > until) {
-			p.sendMessage(Text.literal("You don't have a party invite (or it ran out).").formatted(Formatting.RED), true);
+		if (from == null || until == null || server.getTickCount() > until) {
+			p.displayClientMessage(Component.literal("You don't have a party invite (or it ran out).").withStyle(ChatFormatting.RED), true);
 			return;
 		}
-		ServerPlayerEntity inviter = server.getPlayerManager().getPlayer(from);
+		ServerPlayer inviter = server.getPlayerList().getPlayer(from);
 		if (inviter == null) {
-			p.sendMessage(Text.literal("They've left the game.").formatted(Formatting.RED), true);
+			p.displayClientMessage(Component.literal("They've left the game.").withStyle(ChatFormatting.RED), true);
 			return;
 		}
-		leave(server, p.getUuid(), true);
+		leave(server, p.getUUID(), true);
 		UUID leader = LEADER_OF.computeIfAbsent(from, k -> from);
 		Set<UUID> set = MEMBERS.computeIfAbsent(leader, k -> new LinkedHashSet<>(List.of(leader)));
 		if (set.size() >= MAX_SIZE) {
-			p.sendMessage(Text.literal("That party is full.").formatted(Formatting.RED), true);
+			p.displayClientMessage(Component.literal("That party is full.").withStyle(ChatFormatting.RED), true);
 			return;
 		}
-		set.add(p.getUuid());
-		LEADER_OF.put(p.getUuid(), leader);
+		set.add(p.getUUID());
+		LEADER_OF.put(p.getUUID(), leader);
 		for (UUID id : set) {
-			ServerPlayerEntity m = server.getPlayerManager().getPlayer(id);
+			ServerPlayer m = server.getPlayerList().getPlayer(id);
 			if (m == null) continue;
-			m.sendMessage(Text.literal(p.getName().getString() + " joined the party!").formatted(Formatting.GREEN), false);
-			m.getServerWorld().playSound(null, m.getX(), m.getY(), m.getZ(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.PLAYERS, 0.6f, 1.5f);
+			m.displayClientMessage(Component.literal(p.getName().getString() + " joined the party!").withStyle(ChatFormatting.GREEN), false);
+			m.serverLevel().playSound(null, m.getX(), m.getY(), m.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.6f, 1.5f);
 			send(m);
 		}
 	}
@@ -165,39 +164,39 @@ public final class Party {
 			for (UUID m : set) LEADER_OF.remove(m);
 			MEMBERS.remove(leader);
 		}
-		ServerPlayerEntity me = server.getPlayerManager().getPlayer(id);
+		ServerPlayer me = server.getPlayerList().getPlayer(id);
 		String name = me != null ? me.getName().getString() : "Someone";
 		for (UUID m : new ArrayList<>(set)) {
-			ServerPlayerEntity sp = server.getPlayerManager().getPlayer(m);
+			ServerPlayer sp = server.getPlayerList().getPlayer(m);
 			if (sp == null) continue;
-			if (announce) sp.sendMessage(Text.literal(name + " left the party.").formatted(Formatting.YELLOW), false);
+			if (announce) sp.displayClientMessage(Component.literal(name + " left the party.").withStyle(ChatFormatting.YELLOW), false);
 			send(sp);
 		}
 		if (me != null) send(me);
 	}
 
-	public static void send(ServerPlayerEntity p) {
+	public static void send(ServerPlayer p) {
 		if (!ServerPlayNetworking.canSend(p, PartyPayload.ID)) return;
 		MinecraftServer server = p.getServer();
 		List<String> members = new ArrayList<>();
-		for (UUID id : partyOf(p.getUuid())) {
-			ServerPlayerEntity m = server.getPlayerManager().getPlayer(id);
+		for (UUID id : partyOf(p.getUUID())) {
+			ServerPlayer m = server.getPlayerList().getPlayer(id);
 			members.add(m != null ? m.getName().getString() : "(offline)");
 		}
-		UUID leader = LEADER_OF.get(p.getUuid());
-		ServerPlayerEntity lp = leader == null ? null : server.getPlayerManager().getPlayer(leader);
+		UUID leader = LEADER_OF.get(p.getUUID());
+		ServerPlayer lp = leader == null ? null : server.getPlayerList().getPlayer(leader);
 		List<String> others = new ArrayList<>();
-		for (ServerPlayerEntity o : server.getPlayerManager().getPlayerList()) {
-			if (o != p && !allies(p.getUuid(), o.getUuid())) others.add(o.getName().getString());
+		for (ServerPlayer o : server.getPlayerList().getPlayers()) {
+			if (o != p && !allies(p.getUUID(), o.getUUID())) others.add(o.getName().getString());
 		}
-		UUID from = INVITES.get(p.getUuid());
-		ServerPlayerEntity inviter = from == null ? null : server.getPlayerManager().getPlayer(from);
+		UUID from = INVITES.get(p.getUUID());
+		ServerPlayer inviter = from == null ? null : server.getPlayerList().getPlayer(from);
 		ServerPlayNetworking.send(p, new PartyPayload(members, lp != null ? lp.getName().getString() : "",
 				inviter != null ? inviter.getName().getString() : "", others));
 	}
 
-	public static void onLeaveGame(ServerPlayerEntity p) {
-		leave(p.getServer(), p.getUuid(), true);
-		INVITES.remove(p.getUuid());
+	public static void onLeaveGame(ServerPlayer p) {
+		leave(p.getServer(), p.getUUID(), true);
+		INVITES.remove(p.getUUID());
 	}
 }

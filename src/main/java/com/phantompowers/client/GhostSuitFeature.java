@@ -1,53 +1,52 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.phantompowers.GhostFlags;
 import com.phantompowers.PhantomMod;
-import net.minecraft.client.model.Dilation;
-import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.model.TexturedModelData;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
-import net.minecraft.client.render.OverlayTexture;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.render.entity.feature.FeatureRenderer;
-import net.minecraft.client.render.entity.feature.FeatureRendererContext;
-import net.minecraft.client.render.entity.model.EntityModelLayer;
-import net.minecraft.client.render.entity.model.PlayerEntityModel;
-import net.minecraft.client.util.SkinTextures;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayerLocation;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Ghost form: a solid white suit (with gloves and boots) worn over your body like armor.
  * Your own head, face, skin color and hairstyle stay exactly as they are.
  */
-public class GhostSuitFeature extends FeatureRenderer<AbstractClientPlayerEntity, PlayerEntityModel<AbstractClientPlayerEntity>> {
-	public static final EntityModelLayer WIDE = new EntityModelLayer(PhantomMod.id("ghost_suit"), "wide");
-	public static final EntityModelLayer SLIM = new EntityModelLayer(PhantomMod.id("ghost_suit"), "slim");
-	private final PlayerEntityModel<AbstractClientPlayerEntity> wide;
-	private final PlayerEntityModel<AbstractClientPlayerEntity> slim;
+public class GhostSuitFeature extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+	public static final ModelLayerLocation WIDE = new ModelLayerLocation(PhantomMod.id("ghost_suit"), "wide");
+	public static final ModelLayerLocation SLIM = new ModelLayerLocation(PhantomMod.id("ghost_suit"), "slim");
+	private final PlayerModel<AbstractClientPlayer> wide;
+	private final PlayerModel<AbstractClientPlayer> slim;
 
-	public GhostSuitFeature(FeatureRendererContext<AbstractClientPlayerEntity, PlayerEntityModel<AbstractClientPlayerEntity>> ctx,
+	public GhostSuitFeature(RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> ctx,
 			ModelPart wideRoot, ModelPart slimRoot) {
 		super(ctx);
-		this.wide = new PlayerEntityModel<>(wideRoot, false);
-		this.slim = new PlayerEntityModel<>(slimRoot, true);
+		this.wide = new PlayerModel<>(wideRoot, false);
+		this.slim = new PlayerModel<>(slimRoot, true);
 	}
 
 	/** A copy of the player model, puffed out a little so the suit sits on top of the skin and its outer layer. */
-	public static TexturedModelData layer(boolean slimArms) {
-		return TexturedModelData.of(PlayerEntityModel.getTexturedModelData(new Dilation(0.3f), slimArms), 64, 64);
+	public static LayerDefinition layer(boolean slimArms) {
+		return LayerDefinition.create(PlayerModel.createMesh(new CubeDeformation(0.3f), slimArms), 64, 64);
 	}
 
 	@Override
-	public void render(MatrixStack matrices, VertexConsumerProvider consumers, int light, AbstractClientPlayerEntity player,
+	public void render(PoseStack matrices, MultiBufferSource consumers, int light, AbstractClientPlayer player,
 			float limbAngle, float limbDistance, float tickDelta, float age, float headYaw, float headPitch) {
 		if (player.isInvisible()) return;
 		LookTransition.T t = LookTransition.get(player);
-		boolean preview = GhostSuitScreen.previewing && player == net.minecraft.client.MinecraftClient.getInstance().player;
+		boolean preview = GhostSuitScreen.previewing && player == net.minecraft.client.Minecraft.getInstance().player;
 		if (t == null || preview) {
-			if (!preview && (GhostFlags.CLIENT_GHOSTS.isEmpty() || !GhostFlags.CLIENT_GHOSTS.contains(player.getUuid()))) return;
+			if (!preview && (GhostFlags.CLIENT_GHOSTS.isEmpty() || !GhostFlags.CLIENT_GHOSTS.contains(player.getUUID()))) return;
 			draw(matrices, consumers, light, player, vc -> vc);
 			return;
 		}
@@ -64,11 +63,11 @@ public class GhostSuitFeature extends FeatureRenderer<AbstractClientPlayerEntity
 		}
 	}
 
-	private void draw(MatrixStack matrices, VertexConsumerProvider consumers, int light, AbstractClientPlayerEntity player,
+	private void draw(PoseStack matrices, MultiBufferSource consumers, int light, AbstractClientPlayer player,
 			java.util.function.UnaryOperator<VertexConsumer> wrap) {
-		PlayerEntityModel<AbstractClientPlayerEntity> m = player.getSkinTextures().model() == SkinTextures.Model.SLIM ? slim : wide;
-		getContextModel().copyBipedStateTo(m);
-		m.setVisible(true);
+		PlayerModel<AbstractClientPlayer> m = "slim".equals(player.getModelName()) ? slim : wide;
+		getParentModel().copyPropertiesTo(m);
+		m.setAllVisible(true);
 		m.head.visible = false;
 		m.hat.visible = false;
 		m.jacket.visible = false;
@@ -81,14 +80,14 @@ public class GhostSuitFeature extends FeatureRenderer<AbstractClientPlayerEntity
 			m.leftLeg.visible = false;
 		}
 		SuitTextures.Set tex = SuitTextures.of(player);
-		m.render(matrices, wrap.apply(consumers.getBuffer(RenderLayer.getEntityCutoutNoCull(tex.suit()))), light, OverlayTexture.DEFAULT_UV, -1);
+		m.renderToBuffer(matrices, wrap.apply(consumers.getBuffer(RenderType.entityCutoutNoCull(tex.suit()))), light, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
 		if (tex.glow() != null) {
-			m.render(matrices, wrap.apply(consumers.getBuffer(RenderLayer.getEyes(tex.glow()))), 0xF000F0, OverlayTexture.DEFAULT_UV, -1);
+			m.renderToBuffer(matrices, wrap.apply(consumers.getBuffer(RenderType.eyes(tex.glow()))), 0xF000F0, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
 		}
 		// Glowing red eyes
-		Identifier eyes = GhostSkins.eyes(player.getSkinTextures().texture());
+		ResourceLocation eyes = GhostSkins.eyes(player.getSkinTextureLocation());
 		if (eyes != null) {
-			getContextModel().head.render(matrices, wrap.apply(consumers.getBuffer(RenderLayer.getEyes(eyes))), 0xF000F0, OverlayTexture.DEFAULT_UV, -1);
+			getParentModel().head.render(matrices, wrap.apply(consumers.getBuffer(RenderType.eyes(eyes))), 0xF000F0, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, 1f);
 		}
 	}
 }

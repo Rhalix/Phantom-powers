@@ -1,17 +1,17 @@
 package com.phantompowers.client;
 
 import com.phantompowers.GhostFlags;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.projectile.ProjectileUtil;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.phantompowers.compat.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Wrist missile targeting: while you hold R the view zooms in a touch and a red hunter HUD appears:
@@ -23,30 +23,30 @@ public final class MissileSight {
 
 	private MissileSight() {}
 
-	private static boolean aiming(MinecraftClient mc) {
-		return mc.player != null && !GhostFlags.CLIENT_AIMING.isEmpty() && GhostFlags.CLIENT_AIMING.contains(mc.player.getUuid());
+	private static boolean aiming(Minecraft mc) {
+		return mc.player != null && !GhostFlags.CLIENT_AIMING.isEmpty() && GhostFlags.CLIENT_AIMING.contains(mc.player.getUUID());
 	}
 
-	public static void tick(MinecraftClient mc) {
+	public static void tick(Minecraft mc) {
 		prevAmount = amount;
 		prevLock = lock;
 		boolean on = aiming(mc);
-		amount = MathHelper.clamp(amount + (on ? 0.2f : -0.3f), 0f, 1f);
+		amount = Mth.clamp(amount + (on ? 0.2f : -0.3f), 0f, 1f);
 		Entity t = null;
 		if (on && mc.player != null) {
-			Vec3d eye = mc.player.getEyePos(), end = eye.add(mc.player.getRotationVec(1f).multiply(48));
-			EntityHitResult hit = ProjectileUtil.raycast(mc.player, eye, end, new Box(eye, end).expand(1.0),
+			Vec3 eye = mc.player.getEyePosition(), end = eye.add(mc.player.getViewVector(1f).scale(48));
+			EntityHitResult hit = ProjectileUtil.getEntityHitResult(mc.player, eye, end, new AABB(eye, end).inflate(1.0),
 					e -> e instanceof LivingEntity && e != mc.player && !e.isSpectator() && e.isAlive(), 48 * 48);
 			if (hit != null) t = hit.getEntity();
 		}
 		if (t != target) lock = 0f;
 		target = t;
 		lock = t == null ? 0f : Math.min(1f, lock + 0.12f);
-		if (on && mc.world != null && mc.player != null && mc.player.age % 2 == 0) {
+		if (on && mc.level != null && mc.player != null && mc.player.tickCount % 2 == 0) {
 			// laser dot where you're pointing
-			HitResult h = mc.player.raycast(48, 1f, false);
-			Vec3d at = t != null ? t.getBoundingBox().getCenter() : h.getPos();
-			mc.world.addParticle(new net.minecraft.particle.DustParticleEffect(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.7f), at.x, at.y, at.z, 0, 0, 0);
+			HitResult h = mc.player.pick(48, 1f, false);
+			Vec3 at = t != null ? t.getBoundingBox().getCenter() : h.getLocation();
+			mc.level.addParticle(new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(1f, 0.1f, 0.1f), 0.7f), at.x, at.y, at.z, 0, 0, 0);
 		}
 	}
 
@@ -54,15 +54,15 @@ public final class MissileSight {
 		return 1f - 0.18f * amount;
 	}
 
-	public static void render(DrawContext ctx, RenderTickCounter counter) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		float pt = counter.getTickDelta(true);
-		float a = MathHelper.lerp(pt, prevAmount, amount);
-		if (a <= 0.02f || mc.player == null || mc.options.hudHidden) return;
-		int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+	public static void render(GuiGraphics ctx, DeltaTracker counter) {
+		Minecraft mc = Minecraft.getInstance();
+		float pt = counter.getGameTimeDeltaPartialTick(true);
+		float a = Mth.lerp(pt, prevAmount, amount);
+		if (a <= 0.02f || mc.player == null || mc.options.hideGui) return;
+		int w = ctx.guiWidth(), h = ctx.guiHeight();
 		int cx = w / 2, cy = h / 2;
-		float time = mc.player.age + pt;
-		float l = MathHelper.lerp(pt, prevLock, lock);
+		float time = mc.player.tickCount + pt;
+		float l = Mth.lerp(pt, prevLock, lock);
 		boolean locked = l >= 1f;
 		int col = locked ? 0xFF4040 : 0xFF6A6A;
 		int alpha = (int) (a * 230);
@@ -87,7 +87,7 @@ public final class MissileSight {
 		ctx.fill(cx - 1, cy - 1, cx + 2, cy + 2, c);
 		// lock-on brackets close in as the lock builds
 		if (target != null) {
-			int b = (int) MathHelper.lerp(l, 34, 14);
+			int b = (int) Mth.lerpInt(l, 34, 14);
 			int k = 5;
 			ctx.fill(cx - b, cy - b, cx - b + k, cy - b + 1, c);
 			ctx.fill(cx - b, cy - b, cx - b + 1, cy - b + k, c);
@@ -99,16 +99,16 @@ public final class MissileSight {
 			ctx.fill(cx + b, cy + b - k + 1, cx + b + 1, cy + b + 1, c);
 			String name = target.getName().getString().toUpperCase();
 			String status = locked ? ((int) (time / 4) % 2 == 0 ? "LOCKED" : "") : "LOCKING...";
-			ctx.drawTextWithShadow(mc.textRenderer, name, cx + 30, cy - 18, c);
-			ctx.drawTextWithShadow(mc.textRenderer, status, cx + 30, cy - 8, locked ? 0xFFFF3030 : dim);
+			ctx.drawString(mc.font, name, cx + 30, cy - 18, c);
+			ctx.drawString(mc.font, status, cx + 30, cy - 8, locked ? 0xFFFF3030 : dim);
 			String rng = String.format("%.1fm", target.distanceTo(mc.player));
-			ctx.drawTextWithShadow(mc.textRenderer, rng, cx + 30, cy + 2, dim);
+			ctx.drawString(mc.font, rng, cx + 30, cy + 2, dim);
 		}
 		String hint = "WRIST MISSILES  -  release [" + PhantomClient.keyName(PhantomClient.gadgetKey(com.phantompowers.Slots.G_MISSILES)) + "] to fire";
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(cx, cy + 34, 0);
-		ctx.getMatrices().scale(0.75f, 0.75f, 1f);
-		ctx.drawCenteredTextWithShadow(mc.textRenderer, hint, 0, 0, dim);
-		ctx.getMatrices().pop();
+		ctx.pose().pushPose();
+		ctx.pose().translate(cx, cy + 34, 0);
+		ctx.pose().scale(0.75f, 0.75f, 1f);
+		ctx.drawCenteredString(mc.font, hint, 0, 0, dim);
+		ctx.pose().popPose();
 	}
 }

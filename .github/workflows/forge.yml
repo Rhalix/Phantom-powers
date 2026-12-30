@@ -1,0 +1,152 @@
+name: Build Forge 1.20.1
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Build the .jar
+        shell: bash
+        run: |
+          set -o pipefail
+          if gradle build --no-daemon 2>&1 | tee build.log; then exit 0; fi
+          grep -nE "error:|What went wrong|Exception|Could not|> |warning: \[|Caused by|^\S+\.java:[0-9]+" build.log \
+            | grep -vE "^\s*$" | head -150 > errors.txt || true
+          [ -s errors.txt ] || tail -80 build.log > errors.txt
+          split -l 25 errors.txt part_
+          for f in part_*; do
+            msg=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Build errors ($f)::$msg"
+          done
+          exit 1
+
+      - name: Test the mod in a real Forge server
+        shell: bash
+        run: |
+          set +e
+          trap '' PIPE
+          mkdir -p srv && cd srv
+          curl -sSL -o installer.jar https://maven.minecraftforge.net/net/minecraftforge/forge/1.20.1-47.3.0/forge-1.20.1-47.3.0-installer.jar
+          java -jar installer.jar --installServer > install.log 2>&1 || { tail -30 install.log; exit 1; }
+          mkdir -p mods && cp ../build/libs/phantom-powers-forge-1.20.1-*.jar mods/
+          echo "eula=true" > eula.txt
+          printf "online-mode=false\nspawn-protection=0\nmax-tick-time=-1\n" > server.properties
+          mkfifo cmds
+          (sleep 100000 > cmds &)
+          java -Xmx3G @libraries/net/minecraftforge/forge/1.20.1-47.3.0/unix_args.txt nogui < cmds > ../server.log 2>&1 &
+          exec 3> cmds
+          cd ..
+          ok=0
+          for i in $(seq 1 120); do
+            if grep -aq "Done (" server.log; then ok=1; break; fi
+            if ! pgrep -f unix_args > /dev/null; then break; fi
+            sleep 5
+          done
+          if [ $ok = 1 ]; then
+            for c in "execute in phantom:ghost_zone run forceload add 0 0 64 64" "phantom testportal" "phantom testrooms" "phantom testprison" \
+              "execute in phantom:ghost_zone run summon phantom:hostile_ghost 0 120 0" "execute in phantom:ghost_zone run summon phantom:friendly_ghost 2 120 0" \
+              "execute in phantom:ghost_zone run summon phantom:ghost_jailer 4 120 0" "execute in phantom:ghost_zone run summon phantom:hover_glider 6 120 0" \
+              "execute in phantom:ghost_zone run summon phantom:ecto_skimmer 9 120 0" "phantom testcrate" "phantom teststage" "phantom breakout" "phantom testbosses" \
+              "phantom testpalace" "phantom testthermos" "phantom testnet" "phantom testdark" "phantom testzone" "phantom testgear" "phantom testdolora" \
+              "phantom testbikers" "phantom testfrost" "phantom testhost" \
+              "execute in phantom:ghost_zone run summon phantom:voltage 24 120 24 {Health:90f}" "execute in phantom:ghost_zone run summon phantom:room_ghost 10 120 10" \
+              "execute in phantom:ghost_zone run summon phantom:wishkeeper 14 120 14" "execute in phantom:ghost_zone run summon phantom:crate_king 20 120 20 {Health:120f}"; do
+              echo "$c" >&3; sleep 3
+            done
+            sleep 60
+            echo "stop" >&3
+            sleep 20
+          fi
+          pkill -f unix_args || true
+          grep -anE "ERROR|Exception|Caused by|at com\.phantompowers|Mixin|mixin|phantom" server.log \
+            | grep -v "No data fixer registered" \
+            | grep -vE "SocketTimeoutException|Read timed out|ConnectException|UnknownHostException|SocketException|yggdrasil|authlib|Tunnel failed|api.minecraftservices|DEBUG.*mixin|Mixing .* into" | head -120 > problems.txt || true
+          for t in "Portal test: OK" "Room test: OK" "Prison test: OK" "Summoned new Hover Glider" "Crate test: OK" "Stage test: OK" "Breakout test: OK" \
+                   "Boss test: OK" "Boss cleanup: OK" "Palace test: OK" "Thermos test: OK" "Net test: OK" "Dark test: OK" "Zone test: OK" "Gear test: OK" \
+                   "Penelope Spectra test: OK" "Biker test: OK" "Frost test: OK" "Host test: OK" "started her Encore" "opened Pandora's Box" "Wish Storm" "Lockdown"; do
+            grep -aq "$t" server.log || { echo "Missing: $t" >> problems.txt; ok=0; }
+          done
+          if [ $ok != 1 ] || grep -qE "ERROR|Exception|Missing:" problems.txt; then
+            [ -s problems.txt ] || tail -80 server.log > problems.txt
+            { echo "--- end of log ---"; tail -15 server.log; } >> problems.txt
+            split -l 25 problems.txt sp_
+            for f in sp_*; do
+              msg=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}')
+              echo "::error title=Server test ($f)::$msg"
+            done
+            exit 1
+          fi
+          detail=$(grep -aE "Done \(|test: OK|Loading [0-9]+ mods" server.log | head -24 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Server test passed::$detail"
+
+      - name: Test the game client starts
+        shell: bash
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils > /dev/null
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > client.log 2>&1 &
+          ok=0
+          for i in $(seq 1 120); do
+            if grep -aq "blocks.png-atlas" client.log; then ok=1; break; fi
+            if grep -aqE "Minecraft Crash Report|MixinApplyError|InvalidInjectionException|MixinTransformerError|ModLoadingException" client.log; then break; fi
+            sleep 5
+          done
+          sleep 30
+          pkill -f java || true
+          grep -anE "Crash|Mixin.*(error|fail)|InvalidInjection|Exception.*phantom|phantom.*(ERROR|Exception)|at com\.phantompowers|Caused by|ModLoadingException" client.log \
+            | grep -viE "flite|narrator|text2speech|SocketTimeoutException|Read timed out|ConnectException|UnknownHostException|SocketException" | head -100 > cproblems.txt || true
+          if [ $ok != 1 ] || [ -s cproblems.txt ]; then
+            [ -s cproblems.txt ] || tail -60 client.log > cproblems.txt
+            split -l 25 cproblems.txt cp_
+            for f in cp_*; do
+              msg=$(sed -e 's/%/%25/g' "$f" | awk '{printf "%s%%0A", $0}')
+              echo "::error title=Client test ($f)::$msg"
+            done
+            exit 1
+          fi
+          detail=$(grep -aE "Loading [0-9]+ mods|phantom|blocks.png-atlas|OpenGL" client.log | head -12 | sed -e 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=Client test passed::$detail"
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-powers-forge-1.20.1
+          path: build/libs/*.jar
+
+      - name: Write release notes
+        if: github.ref == 'refs/heads/forge-1.20.1'
+        run: |
+          { echo "## Phantom Powers for Forge 1.20.1"; echo;
+            git log -1 --format='%B' | grep -vE '^(Co-Authored-By|Claude-Session):' ;
+            echo; echo "---";
+            echo "Download phantom-powers-forge-1.20.1-1.0.0.jar below and put it in your .minecraft/mods folder (Minecraft 1.20.1 + Forge 47.3.0 or newer). No other mods needed."; } > notes.md
+          cat notes.md
+
+      - name: Publish to Releases page
+        if: github.ref == 'refs/heads/forge-1.20.1'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: forge-1.20.1-build-${{ github.run_number }}
+          name: Phantom Powers for Forge 1.20.1 (build ${{ github.run_number }})
+          body_path: notes.md
+          make_latest: false
+          files: build/libs/*.jar

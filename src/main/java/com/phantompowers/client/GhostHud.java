@@ -1,12 +1,12 @@
 package com.phantompowers.client;
 
 import com.phantompowers.GhostPowers;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.util.math.MathHelper;
+import com.phantompowers.compat.DeltaTracker;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
 
 /**
  * The ghost ability bar, tucked in next to the hotbar: a status chip, a glowing energy bar and one slot per
@@ -18,37 +18,37 @@ public final class GhostHud {
 
 	private GhostHud() {}
 
-	public static void render(DrawContext ctx, RenderTickCounter tickCounter) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (!ClientGhost.powers && ClientGhost.acne > 0 && mc.player != null && !mc.options.hudHidden && mc.currentScreen == null && ClientGhost.cutscene <= 0) {
+	public static void render(GuiGraphics ctx, DeltaTracker tickCounter) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!ClientGhost.powers && ClientGhost.acne > 0 && mc.player != null && !mc.options.hideGui && mc.screen == null && ClientGhost.cutscene <= 0) {
 			// a human with ecto acne: a countdown chip centred above the hotbar, so it never runs off screen
 			int secs = ClientGhost.acne / 20;
 			String txt = "ECTO ACNE  " + secs / 60 + ":" + String.format("%02d", secs % 60);
-			int tw = mc.textRenderer.getWidth(txt) + 10;
-			int x0 = ctx.getScaledWindowWidth() / 2 - tw / 2, y0 = ctx.getScaledWindowHeight() - 66;
-			float tm = mc.player.age + tickCounter.getTickDelta(true);
+			int tw = mc.font.width(txt) + 10;
+			int x0 = ctx.guiWidth() / 2 - tw / 2, y0 = ctx.guiHeight() - 66;
+			float tm = mc.player.tickCount + tickCounter.getGameTimeDeltaPartialTick(true);
 			ctx.fill(x0, y0, x0 + tw, y0 + 11, 0xD0101814);
 			ctx.fill(x0, y0, x0 + 2, y0 + 11, 0xFF9CFF40);
 			ctx.fill(x0 + tw - 2, y0, x0 + tw, y0 + 11, 0xFF9CFF40);
-			ctx.drawText(mc.textRenderer, txt, x0 + 5, y0 + 2, (int) (tm / 6) % 2 == 0 ? 0xFFB8FF60 : 0xFF7FD040, false);
+			ctx.drawString(mc.font, txt, x0 + 5, y0 + 2, (int) (tm / 6) % 2 == 0 ? 0xFFB8FF60 : 0xFF7FD040, false);
 		}
-		if (!ClientGhost.powers || mc.player == null || mc.options.hudHidden || mc.currentScreen != null || ClientGhost.cutscene > 0) return;
-		TextRenderer tr = mc.textRenderer;
-		float time = mc.player.age + tickCounter.getTickDelta(true);
+		if (!ClientGhost.powers || mc.player == null || mc.options.hideGui || mc.screen != null || ClientGhost.cutscene > 0) return;
+		Font tr = mc.font;
+		float time = mc.player.tickCount + tickCounter.getGameTimeDeltaPartialTick(true);
 
-		KeyBinding[] keys = PhantomClient.skillKeys();
+		KeyMapping[] keys = PhantomClient.skillKeys();
 		int count = 0;
 		for (int i = 0; i < keys.length; i++) if (shown(i)) count++;
 		int barW = Math.max(96, count * (SLOT + GAP) - GAP);
 
-		int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+		int w = ctx.guiWidth(), h = ctx.guiHeight();
 		int x0 = w / 2 + 91 + 10;
 		int room = w - x0 - 4;
 		float scale = room >= barW ? 1f : Math.max(0.5f, room / (float) barW);
 
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(x0, h - 2, 0);
-		ctx.getMatrices().scale(scale, scale, 1f);
+		ctx.pose().pushPose();
+		ctx.pose().translate(x0, h - 2, 0);
+		ctx.pose().scale(scale, scale, 1f);
 		// Local coordinates: (0,0) is the bottom-left corner of the bar
 		boolean ghost = ClientGhost.transformed;
 		boolean dark = ClientGhost.darkMode;
@@ -67,7 +67,7 @@ public final class GhostHud {
 
 		// --- ectoplasm energy bar: a wobbling, dripping tube of glowing goo
 		int ey = y - 11;
-		float e = MathHelper.clamp(ClientGhost.energy / GhostPowers.MAX_ENERGY, 0f, 1f);
+		float e = Mth.clamp(ClientGhost.energy / GhostPowers.MAX_ENERGY, 0f, 1f);
 		int inner = barW - 2;
 		int fill = (int) (inner * e);
 		// misty outline
@@ -106,11 +106,11 @@ public final class GhostHud {
 			ctx.fill(wx, wy, wx + 1, wy + 1, ((int) (150 * (1 - ph)) << 24) | spark);
 		}
 		String pct = (int) (e * 100) + "%";
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(barW - 1, ey + 1.5f, 0);
-		ctx.getMatrices().scale(0.5f, 0.5f, 1f);
-		ctx.drawText(tr, pct, -tr.getWidth(pct), 0, 0xFFEFFFF4, false);
-		ctx.getMatrices().pop();
+		ctx.pose().pushPose();
+		ctx.pose().translate(barW - 1, ey + 1.5f, 0);
+		ctx.pose().scale(0.5f, 0.5f, 1f);
+		ctx.drawString(tr, pct, -tr.width(pct), 0, 0xFFEFFFF4, false);
+		ctx.pose().popPose();
 
 		// --- status: glowing ghost text
 		int sy = ey - 13;
@@ -118,36 +118,36 @@ public final class GhostHud {
 		if (ClientGhost.exhaust > 0 && !ghost) status = "DRAINED " + (ClientGhost.exhaust / 20 + 1) + "s";
 		String extra = ClientGhost.possessing ? "possessing" : ClientGhost.intangible ? "intangible" : ClientGhost.invisible ? "invisible" : "";
 		float bob = (float) Math.sin(time * 0.08) * 0.6f;
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(0, bob, 0);
-		ctx.drawText(tr, status, 1, sy + 1, 0x50000000 | (accent & 0xFFFFFF), false);
-		ctx.drawText(tr, status, 0, sy, accent, false);
-		int lx = tr.getWidth(status) + 6;
+		ctx.pose().pushPose();
+		ctx.pose().translate(0, bob, 0);
+		ctx.drawString(tr, status, 1, sy + 1, 0x50000000 | (accent & 0xFFFFFF), false);
+		ctx.drawString(tr, status, 0, sy, accent, false);
+		int lx = tr.width(status) + 6;
 		String lv = "Lv " + ClientGhost.level;
-		ctx.drawTextWithShadow(tr, lv, lx, sy, 0xFFEFEFEF);
-		lx += tr.getWidth(lv) + 6;
+		ctx.drawString(tr, lv, lx, sy, 0xFFEFEFEF);
+		lx += tr.width(lv) + 6;
 		if (ClientGhost.points > 0 || ghost) {
 			String pts = "\u2726" + ClientGhost.points;
-			ctx.drawTextWithShadow(tr, pts, lx, sy, 0xFFFFE066);
-			lx += tr.getWidth(pts) + 6;
+			ctx.drawString(tr, pts, lx, sy, 0xFFFFE066);
+			lx += tr.width(pts) + 6;
 		}
-		if (!extra.isEmpty()) ctx.drawTextWithShadow(tr, extra, lx, sy, 0xFF7FF6FF);
-		ctx.getMatrices().pop();
+		if (!extra.isEmpty()) ctx.drawString(tr, extra, lx, sy, 0xFF7FF6FF);
+		ctx.pose().popPose();
 		if (ClientGhost.acne > 0) {
 			int secs = ClientGhost.acne / 20;
 			String a2 = "ECTO ACNE " + secs / 60 + ":" + String.format("%02d", secs % 60);
 			int ay = sy - 11;
-			ctx.drawText(tr, a2, 0, ay, (int) (time / 6) % 2 == 0 ? 0xFFB8FF60 : 0xFF7FD040, true);
+			ctx.drawString(tr, a2, 0, ay, (int) (time / 6) % 2 == 0 ? 0xFFB8FF60 : 0xFF7FD040, true);
 		}
 		if (!ghost && ClientGhost.exhaust <= 0) {
 			String hint = "[" + PhantomClient.keyName(PhantomClient.TRANSFORM) + "] go ghost";
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(0, sy - 9 - (ClientGhost.acne > 0 ? 10 : 0), 0);
-			ctx.getMatrices().scale(0.75f, 0.75f, 1f);
-			ctx.drawTextWithShadow(tr, hint, 0, 0, 0xFFB8C4BC);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(0, sy - 9 - (ClientGhost.acne > 0 ? 10 : 0), 0);
+			ctx.pose().scale(0.75f, 0.75f, 1f);
+			ctx.drawString(tr, hint, 0, 0, 0xFFB8C4BC);
+			ctx.pose().popPose();
 		}
-		ctx.getMatrices().pop();
+		ctx.pose().popPose();
 	}
 
 	/** Only powers in your loadout get a slot (dark powers only while you're in your dark form). */
@@ -156,13 +156,13 @@ public final class GhostHud {
 	}
 
 	/** One power: a dark, see-through spirit orb with a pulsing glow rim, the key in the middle, and a misty cooldown. */
-	private static void slot(DrawContext ctx, TextRenderer tr, int x, int y, int skill, KeyBinding key, boolean ghost, float time, int accent) {
+	private static void slot(GuiGraphics ctx, Font tr, int x, int y, int skill, KeyMapping key, boolean ghost, float time, int accent) {
 		int cd = skill == GhostPowers.WAIL ? ClientGhost.wailCooldown : skill == GhostPowers.TORNADO ? ClientGhost.tornadoCooldown
 				: skill == GhostPowers.FROST ? ClientGhost.frostCooldown : 0;
 		int maxCd = skill == GhostPowers.WAIL ? 260 : skill == GhostPowers.TORNADO ? 1200 : 200;
 		boolean on = (skill == GhostPowers.INTANGIBLE && ClientGhost.intangible) || (skill == GhostPowers.INVISIBLE && ClientGhost.invisible)
-				|| (skill == GhostPowers.FISTS && FistGlowFeature.active(MinecraftClient.getInstance().player))
-				|| (skill == GhostPowers.SHIELD && com.phantompowers.GhostFlags.CLIENT_SHIELDED.contains(MinecraftClient.getInstance().player.getUuid()));
+				|| (skill == GhostPowers.FISTS && FistGlowFeature.active(Minecraft.getInstance().player))
+				|| (skill == GhostPowers.SHIELD && com.phantompowers.GhostFlags.CLIENT_SHIELDED.contains(Minecraft.getInstance().player.getUUID()));
 		boolean usable = ghost || skill == GhostPowers.INTANGIBLE || skill == GhostPowers.INVISIBLE;
 		int col = on ? 0x7FF6FF : GhostPowers.darkOnly(skill) ? 0xFF4FC8 : (accent & 0xFFFFFF);
 		float pulse = 0.6f + 0.4f * (float) Math.sin(time * 0.15 + skill);
@@ -191,18 +191,18 @@ public final class GhostHud {
 		String k = PhantomClient.keyName(key);
 		if (k.length() > 2) k = k.substring(0, 2);
 		int kc = usable ? 0xFFFFFFFF : 0xFF7E8681;
-		ctx.drawTextWithShadow(tr, k, x + (SLOT - tr.getWidth(k)) / 2, y + 4, kc);
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(x + SLOT / 2f, y + 14f, 0);
-		ctx.getMatrices().scale(0.45f, 0.45f, 1f);
+		ctx.drawString(tr, k, x + (SLOT - tr.width(k)) / 2, y + 4, kc);
+		ctx.pose().pushPose();
+		ctx.pose().translate(x + SLOT / 2f, y + 14f, 0);
+		ctx.pose().scale(0.45f, 0.45f, 1f);
 		String label = cd > 0 ? (cd / 20 + 1) + "s" : SHORT[skill];
 		int lc = cd > 0 ? 0xFFFF8866 : usable ? (0xFF000000 | col) : 0xFF7E8681;
-		ctx.drawText(tr, label, -tr.getWidth(label) / 2, 0, lc, false);
-		ctx.getMatrices().pop();
+		ctx.drawString(tr, label, -tr.width(label) / 2, 0, lc, false);
+		ctx.pose().popPose();
 	}
 
 	/** A filled octagon (a square with its corners clipped). */
-	private static void octagon(DrawContext ctx, int x, int y, int size, int color) {
+	private static void octagon(GuiGraphics ctx, int x, int y, int size, int color) {
 		int c = Math.max(2, size / 5);
 		ctx.fill(x + c, y, x + size - c, y + size, color);
 		ctx.fill(x, y + c, x + c, y + size - c, color);

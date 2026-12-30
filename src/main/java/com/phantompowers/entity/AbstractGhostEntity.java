@@ -1,44 +1,44 @@
 package com.phantompowers.entity;
 
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ai.control.MoveControl;
-import net.minecraft.entity.ai.goal.Goal;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.mob.MobEntity;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtHelper;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-
 import java.util.EnumSet;
 import java.util.Optional;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * A ghost. Floating ghosts fly; walking ghosts (see {@link #makeWalker()}) have legs and use normal pathfinding.
  * Bosses always drift through walls, but ordinary ghosts only phase through when they're stuck chasing you.
  * Can be tied to a "home" (a prison cell or a room).
  */
-public abstract class AbstractGhostEntity extends PathAwareEntity {
+public abstract class AbstractGhostEntity extends PathfinderMob {
 	private BlockPos home;
 	private float homeRadius;
 	private boolean walker;
 	private int phaseTicks, stuckTicks;
 
-	protected AbstractGhostEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	protected AbstractGhostEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.noClip = true;
+		this.noPhysics = true;
 		this.setNoGravity(true);
 		this.moveControl = new GhostMoveControl(this);
-		this.experiencePoints = 5;
+		this.xpReward = 5;
 	}
 
 	/** Walking ghosts: legs, gravity and pathfinding instead of flight. Call from the constructor. */
 	protected void makeWalker() {
 		this.walker = true;
-		this.noClip = false;
+		this.noPhysics = false;
 		this.setNoGravity(false);
 		this.moveControl = new MoveControl(this);
 	}
@@ -67,23 +67,23 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 
 	/** Is this ghost passing through walls right now? */
 	public boolean isPhasing() {
-		return noClip;
+		return noPhysics;
 	}
 
 	/** Standing in a /ghosts line-up: no boss bar, no fighting. */
 	public boolean showcase() {
-		return getCommandTags().contains(com.phantompowers.NpcShowcase.TAG);
+		return getTags().contains(com.phantompowers.NpcShowcase.TAG);
 	}
 
 	@Override
 	public void tick() {
 		if (walker) {
 			// a walking ghost can still slip through a wall now and then to reach you
-			this.noClip = phaseTicks > 0;
+			this.noPhysics = phaseTicks > 0;
 			this.setNoGravity(phaseTicks > 0);
 			super.tick();
-			if (phaseTicks > 0 && --phaseTicks == 0) this.noClip = false;
-			if (!getWorld().isClient && getTarget() != null && horizontalCollision && getNavigation().isIdle()) {
+			if (phaseTicks > 0 && --phaseTicks == 0) this.noPhysics = false;
+			if (!level().isClientSide && getTarget() != null && horizontalCollision && getNavigation().isDone()) {
 				if (++stuckTicks > 40 && random.nextInt(3) == 0) {
 					phaseTicks = 25;
 					stuckTicks = 0;
@@ -92,13 +92,13 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 			return;
 		}
 		boolean phase = alwaysPhases() || phaseTicks > 0;
-		this.noClip = phase;
+		this.noPhysics = phase;
 		super.tick();
-		this.noClip = phase;
+		this.noPhysics = phase;
 		this.setNoGravity(true);
 		if (phaseTicks > 0) phaseTicks--;
 		// stuck against a wall while chasing something: phase through for a moment
-		if (!phase && !getWorld().isClient && getTarget() != null && horizontalCollision) {
+		if (!phase && !level().isClientSide && getTarget() != null && horizontalCollision) {
 			if (++stuckTicks > 30) {
 				phaseTicks = 30;
 				stuckTicks = 0;
@@ -107,8 +107,8 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 	}
 
 	@Override
-	public boolean handleFallDamage(float fallDistance, float damageMultiplier, DamageSource damageSource) {
-		return walker && super.handleFallDamage(fallDistance, damageMultiplier, damageSource);
+	public boolean causeFallDamage(float fallDistance, float damageMultiplier, DamageSource damageSource) {
+		return walker && super.causeFallDamage(fallDistance, damageMultiplier, damageSource);
 	}
 
 	@Override
@@ -132,33 +132,33 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 	}
 
 	/** Keeps a target point inside the ghost's home area, if it has one. */
-	public Vec3d clampToHome(Vec3d target) {
+	public Vec3 clampToHome(Vec3 target) {
 		if (home == null) return target;
-		Vec3d c = Vec3d.ofCenter(home);
-		Vec3d d = target.subtract(c);
+		Vec3 c = Vec3.atCenterOf(home);
+		Vec3 d = target.subtract(c);
 		double flat = Math.sqrt(d.x * d.x + d.z * d.z);
 		double x = d.x, z = d.z;
 		if (flat > homeRadius) {
 			x = d.x / flat * homeRadius;
 			z = d.z / flat * homeRadius;
 		}
-		double y = MathHelper.clamp(d.y, -1.0, 1.5);
+		double y = Mth.clamp(d.y, -1.0, 1.5);
 		return c.add(x, y, z);
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		if (home != null) {
-			nbt.put("GhostHome", NbtHelper.fromBlockPos(home));
+			nbt.put("GhostHome", NbtUtils.writeBlockPos(home));
 			nbt.putFloat("GhostHomeRadius", homeRadius);
 		}
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
-		Optional<BlockPos> h = NbtHelper.toBlockPos(nbt, "GhostHome");
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
+		Optional<BlockPos> h = nbt.contains("GhostHome") ? Optional.of(NbtUtils.readBlockPos(nbt.getCompound("GhostHome"))) : Optional.empty();
 		if (h.isPresent()) {
 			home = h.get();
 			homeRadius = nbt.getFloat("GhostHomeRadius");
@@ -166,40 +166,40 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 	}
 
 	/** Fly toward a point (kept inside the home area). */
-	public void flyTo(Vec3d target, double speed) {
-		Vec3d t = clampToHome(target);
-		getMoveControl().moveTo(t.x, t.y, t.z, speed);
+	public void flyTo(Vec3 target, double speed) {
+		Vec3 t = clampToHome(target);
+		getMoveControl().setWantedPosition(t.x, t.y, t.z, speed);
 	}
 
 	// ------------------------------------------------------------------ flight
 
 	/** Straight-line flight through anything, like a Vex. */
 	static class GhostMoveControl extends MoveControl {
-		GhostMoveControl(MobEntity entity) {
+		GhostMoveControl(Mob entity) {
 			super(entity);
 		}
 
 		@Override
 		public void tick() {
-			if (this.state != MoveControl.State.MOVE_TO) return;
-			Vec3d d = new Vec3d(targetX - entity.getX(), targetY - entity.getY(), targetZ - entity.getZ());
+			if (this.operation != MoveControl.Operation.MOVE_TO) return;
+			Vec3 d = new Vec3(wantedX - mob.getX(), wantedY - mob.getY(), wantedZ - mob.getZ());
 			double len = d.length();
-			if (len < entity.getBoundingBox().getAverageSideLength() * 0.5) {
-				this.state = MoveControl.State.WAIT;
-				entity.setVelocity(entity.getVelocity().multiply(0.5));
+			if (len < mob.getBoundingBox().getSize() * 0.5) {
+				this.operation = MoveControl.Operation.WAIT;
+				mob.setDeltaMovement(mob.getDeltaMovement().scale(0.5));
 				return;
 			}
-			entity.setVelocity(entity.getVelocity().add(d.multiply(speed * 0.04 / len)));
-			Vec3d v = entity.getVelocity();
-			if (v.lengthSquared() > 0.6 * 0.6 * speed * speed + 0.01) entity.setVelocity(v.normalize().multiply(0.6 * Math.max(0.3, speed)));
-			if (entity.getTarget() == null) {
-				entity.setYaw(-((float) MathHelper.atan2(v.x, v.z)) * MathHelper.DEGREES_PER_RADIAN);
+			mob.setDeltaMovement(mob.getDeltaMovement().add(d.scale(speedModifier * 0.04 / len)));
+			Vec3 v = mob.getDeltaMovement();
+			if (v.lengthSqr() > 0.6 * 0.6 * speedModifier * speedModifier + 0.01) mob.setDeltaMovement(v.normalize().scale(0.6 * Math.max(0.3, speedModifier)));
+			if (mob.getTarget() == null) {
+				mob.setYRot(-((float) Mth.atan2(v.x, v.z)) * Mth.RAD_TO_DEG);
 			} else {
-				double dx = entity.getTarget().getX() - entity.getX();
-				double dz = entity.getTarget().getZ() - entity.getZ();
-				entity.setYaw(-((float) MathHelper.atan2(dx, dz)) * MathHelper.DEGREES_PER_RADIAN);
+				double dx = mob.getTarget().getX() - mob.getX();
+				double dz = mob.getTarget().getZ() - mob.getZ();
+				mob.setYRot(-((float) Mth.atan2(dx, dz)) * Mth.RAD_TO_DEG);
 			}
-			entity.bodyYaw = entity.getYaw();
+			mob.yBodyRot = mob.getYRot();
 		}
 	}
 
@@ -209,23 +209,23 @@ public abstract class AbstractGhostEntity extends PathAwareEntity {
 
 		DriftGoal(AbstractGhostEntity ghost) {
 			this.ghost = ghost;
-			this.setControls(EnumSet.of(Goal.Control.MOVE));
+			this.setFlags(EnumSet.of(Goal.Flag.MOVE));
 		}
 
 		@Override
-		public boolean canStart() {
-			return !ghost.getMoveControl().isMoving() && ghost.getRandom().nextInt(6) == 0;
+		public boolean canUse() {
+			return !ghost.getMoveControl().hasWanted() && ghost.getRandom().nextInt(6) == 0;
 		}
 
 		@Override
-		public boolean shouldContinue() {
+		public boolean canContinueToUse() {
 			return false;
 		}
 
 		@Override
 		public void start() {
 			var r = ghost.getRandom();
-			Vec3d p = ghost.getPos().add(r.nextInt(15) - 7, r.nextInt(7) - 3, r.nextInt(15) - 7);
+			Vec3 p = ghost.position().add(r.nextInt(15) - 7, r.nextInt(7) - 3, r.nextInt(15) - 7);
 			ghost.flyTo(p, 0.35);
 		}
 	}

@@ -1,9 +1,9 @@
 package com.phantompowers;
 
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.sounds.SoundEvent;
 
 public final class ModSounds {
 	public static final SoundEvent GHOSTLY_WAIL = register("ghostly_wail");
@@ -25,8 +25,8 @@ public final class ModSounds {
 	private ModSounds() {}
 
 	private static SoundEvent register(String name) {
-		Identifier id = PhantomMod.id(name);
-		return Registry.register(Registries.SOUND_EVENT, id, SoundEvent.of(id));
+		ResourceLocation id = PhantomMod.id(name);
+		return com.phantompowers.compat.Reg.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
 	}
 
 	public static void init() {}

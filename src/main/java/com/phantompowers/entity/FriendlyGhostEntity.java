@@ -2,28 +2,27 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModItems;
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ai.goal.Goal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
-
 import java.util.EnumSet;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /** A gentle ghost that floats along beside players and gives a small gift once if you talk to it. */
 public class FriendlyGhostEntity extends AbstractGhostEntity {
@@ -36,16 +35,16 @@ public class FriendlyGhostEntity extends AbstractGhostEntity {
 
 	private boolean gifted;
 
-	public FriendlyGhostEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public FriendlyGhostEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 16.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.25)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.5)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 16.0);
+				.add(Attributes.MAX_HEALTH, 16.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.25)
+				.add(Attributes.FLYING_SPEED, 0.5)
+				.add(Attributes.FOLLOW_RANGE, 16.0);
 	}
 
 	@Override
@@ -54,22 +53,22 @@ public class FriendlyGhostEntity extends AbstractGhostEntity {
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(3, new FollowPlayerGoal(this));
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 10.0f));
+	protected void registerGoals() {
+		this.goalSelector.addGoal(3, new FollowPlayerGoal(this));
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 10.0f));
 	}
 
 	@Override
-	protected ActionResult interactMob(PlayerEntity player, Hand hand) {
-		if (hand != Hand.MAIN_HAND) return ActionResult.PASS;
-		if (getWorld().isClient) return ActionResult.SUCCESS;
+	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+		if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+		if (level().isClientSide) return InteractionResult.SUCCESS;
 		if (gifted) {
-			player.sendMessage(Text.literal("Ghost: I already gave you my gift! Be careful out there.").formatted(Formatting.AQUA), false);
-			return ActionResult.SUCCESS;
+			player.displayClientMessage(Component.literal("Ghost: I already gave you my gift! Be careful out there.").withStyle(ChatFormatting.AQUA), false);
+			return InteractionResult.SUCCESS;
 		}
 		gifted = true;
-		player.sendMessage(Text.literal("Ghost: " + LINES[getRandom().nextInt(LINES.length)]).formatted(Formatting.AQUA), false);
+		player.displayClientMessage(Component.literal("Ghost: " + LINES[getRandom().nextInt(LINES.length)]).withStyle(ChatFormatting.AQUA), false);
 		ItemStack[] gifts = {
 				new ItemStack(ModItems.ECTOPLASM, 2 + getRandom().nextInt(3)),
 				new ItemStack(Items.GOLDEN_APPLE),
@@ -78,23 +77,23 @@ public class FriendlyGhostEntity extends AbstractGhostEntity {
 				new ItemStack(Items.GLOW_BERRIES, 6),
 				new ItemStack(Items.EXPERIENCE_BOTTLE, 3)};
 		ItemStack gift = gifts[getRandom().nextInt(gifts.length)];
-		if (!player.giveItemStack(gift)) player.dropItem(gift, false);
-		if (getWorld() instanceof ServerWorld sw) {
-			sw.spawnParticles(ParticleTypes.HEART, getX(), getY() + getHeight(), getZ(), 5, 0.4, 0.3, 0.4, 0);
+		if (!player.addItem(gift)) player.drop(gift, false);
+		if (level() instanceof ServerLevel sw) {
+			sw.sendParticles(ParticleTypes.HEART, getX(), getY() + getBbHeight(), getZ(), 5, 0.4, 0.3, 0.4, 0);
 		}
 		playSound(ModSounds.GHOST_FRIENDLY, 1.0f, 1.3f);
-		return ActionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Gifted", gifted);
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
 		gifted = nbt.getBoolean("Gifted");
 	}
 
@@ -116,28 +115,28 @@ public class FriendlyGhostEntity extends AbstractGhostEntity {
 	/** Float along a few blocks away from the nearest player. */
 	public static class FollowPlayerGoal extends Goal {
 		private final AbstractGhostEntity ghost;
-		private PlayerEntity player;
+		private Player player;
 
 		public FollowPlayerGoal(AbstractGhostEntity ghost) {
 			this.ghost = ghost;
-			this.setControls(EnumSet.of(Goal.Control.MOVE));
+			this.setFlags(EnumSet.of(Goal.Flag.MOVE));
 		}
 
 		@Override
-		public boolean canStart() {
-			player = ghost.getWorld().getClosestPlayer(ghost, 14);
-			return player != null && !player.isSpectator() && ghost.squaredDistanceTo(player) > 16;
+		public boolean canUse() {
+			player = ghost.level().getNearestPlayer(ghost, 14);
+			return player != null && !player.isSpectator() && ghost.distanceToSqr(player) > 16;
 		}
 
 		@Override
-		public boolean shouldContinue() {
-			return player != null && player.isAlive() && ghost.squaredDistanceTo(player) > 9 && ghost.squaredDistanceTo(player) < 400;
+		public boolean canContinueToUse() {
+			return player != null && player.isAlive() && ghost.distanceToSqr(player) > 9 && ghost.distanceToSqr(player) < 400;
 		}
 
 		@Override
 		public void tick() {
-			Vec3d side = player.getRotationVec(1f).crossProduct(new Vec3d(0, 1, 0)).normalize().multiply(2.0);
-			ghost.flyTo(player.getPos().add(side).add(0, 1.2, 0), 0.6);
+			Vec3 side = player.getViewVector(1f).cross(new Vec3(0, 1, 0)).normalize().scale(2.0);
+			ghost.flyTo(player.position().add(side).add(0, 1.2, 0), 0.6);
 		}
 	}
 }

@@ -1,36 +1,49 @@
 plugins {
-	id 'fabric-loom' version '1.7-SNAPSHOT'
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+    id 'org.spongepowered.mixin' version '0.7.+'
 }
 
-version = project.mod_version
-group = project.maven_group
+version = "${mod_version}"
+group = 'com.phantompowers'
+base { archivesName = 'phantom-powers-forge-1.20.1' }
 
-base {
-	archivesName = project.archives_base_name
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+tasks.withType(JavaCompile).configureEach { options.release = 17; options.encoding = 'UTF-8'; options.compilerArgs += ['-Xmaxerrs', '20000'] }
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    copyIdeResources = true
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'info'
+            mods { phantom { source sourceSets.main } }
+        }
+        client {}
+        server { args '--nogui' }
+    }
 }
 
-repositories {
+mixin {
+    add sourceSets.main, 'phantom.refmap.json'
+    config 'phantom.mixins.json'
 }
+
+repositories {}
 
 dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 }
 
 processResources {
-	inputs.property "version", project.version
-	filesMatching("fabric.mod.json") {
-		expand "version": project.version
-	}
+    inputs.property 'version', version
+    filesMatching('META-INF/mods.toml') { expand 'version': version }
 }
 
-tasks.withType(JavaCompile).configureEach {
-	it.options.release = 21
-}
-
-java {
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
+jar {
+    manifest {
+        attributes(['MixinConfigs': 'phantom.mixins.json'])
+    }
 }

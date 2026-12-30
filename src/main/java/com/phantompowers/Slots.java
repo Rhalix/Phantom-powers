@@ -1,10 +1,10 @@
 package com.phantompowers;
 
 import com.phantompowers.network.SlotsPayload;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import com.phantompowers.compat.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Power slots: instead of a key for every power, you put up to four powers in slots and press Power Slot 1-4.
@@ -37,11 +37,11 @@ public final class Slots {
 	}
 
 	/** Put a power in a slot (skill -1 empties it). */
-	public static void assign(ServerPlayerEntity p, GhostData d, int slot, int skill) {
+	public static void assign(ServerPlayer p, GhostData d, int slot, int skill) {
 		if (slot < 0 || slot >= COUNT) return;
 		if (skill >= 0) {
 			if (skill >= GhostPowers.SKILL_COUNT || !d.has(skill)) {
-				GhostPowers.bar(p, "Unlock that power first (Ghost Skills).", Formatting.YELLOW);
+				GhostPowers.bar(p, "Unlock that power first (Ghost Skills).", ChatFormatting.YELLOW);
 				return;
 			}
 			int was = slotOf(d, skill);
@@ -49,39 +49,39 @@ public final class Slots {
 		}
 		d.slots[slot] = skill;
 		ensure(d);
-		GhostState.of(p.getServer()).markDirty();
+		GhostState.of(p.getServer()).setDirty();
 		GhostPowers.syncNow(p);
 	}
 
-	public static void assignGadget(ServerPlayerEntity p, GhostData d, int slot, int gadget) {
+	public static void assignGadget(ServerPlayer p, GhostData d, int slot, int gadget) {
 		if (slot < 0 || slot >= COUNT || gadget < 0 || gadget >= GADGETS.length) return;
 		for (int i = 0; i < COUNT; i++) if (d.gadgets[i] == gadget) d.gadgets[i] = d.gadgets[slot];
 		d.gadgets[slot] = gadget;
-		GhostState.of(p.getServer()).markDirty();
+		GhostState.of(p.getServer()).setDirty();
 		GhostPowers.syncNow(p);
 	}
 
 	/** Equip from the Ghost Skills screen: into the first free slot (or take it out). */
-	public static void toggle(ServerPlayerEntity p, GhostData d, int skill) {
+	public static void toggle(ServerPlayer p, GhostData d, int skill) {
 		int at = slotOf(d, skill);
 		if (at >= 0) {
 			d.slots[at] = -1;
-			GhostPowers.bar(p, GhostPowers.NAMES[skill] + " taken out of Power Slot " + (at + 1) + ".", Formatting.GRAY);
+			GhostPowers.bar(p, GhostPowers.NAMES[skill] + " taken out of Power Slot " + (at + 1) + ".", ChatFormatting.GRAY);
 		} else if (!d.has(skill)) {
-			GhostPowers.bar(p, "Unlock " + GhostPowers.NAMES[skill] + " first.", Formatting.YELLOW);
+			GhostPowers.bar(p, "Unlock " + GhostPowers.NAMES[skill] + " first.", ChatFormatting.YELLOW);
 			return;
 		} else {
 			int free = -1;
 			for (int i = 0; i < COUNT && free < 0; i++) if (d.slots[i] < 0) free = i;
 			if (free < 0) {
-				GhostPowers.bar(p, "All " + COUNT + " Power Slots are full. Take one out first (or swap in the Phantom Menu).", Formatting.YELLOW);
+				GhostPowers.bar(p, "All " + COUNT + " Power Slots are full. Take one out first (or swap in the Phantom Menu).", ChatFormatting.YELLOW);
 				return;
 			}
 			d.slots[free] = skill;
-			p.sendMessage(Text.literal(GhostPowers.NAMES[skill] + " is now on Power Slot " + (free + 1) + ".").formatted(Formatting.GREEN), true);
+			p.displayClientMessage(Component.literal(GhostPowers.NAMES[skill] + " is now on Power Slot " + (free + 1) + ".").withStyle(ChatFormatting.GREEN), true);
 		}
 		ensure(d);
-		GhostState.of(p.getServer()).markDirty();
+		GhostState.of(p.getServer()).setDirty();
 		GhostPowers.syncNow(p);
 	}
 
@@ -95,7 +95,7 @@ public final class Slots {
 		ensure(d);
 	}
 
-	public static void send(ServerPlayerEntity p, GhostData d) {
+	public static void send(ServerPlayer p, GhostData d) {
 		if (ServerPlayNetworking.canSend(p, SlotsPayload.ID)) ServerPlayNetworking.send(p, new SlotsPayload(d.slots.clone(), d.gadgets.clone()));
 	}
 }

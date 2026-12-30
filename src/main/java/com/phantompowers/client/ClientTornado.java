@@ -1,17 +1,17 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.phantompowers.network.TornadoPayload;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.particle.DustParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.math.random.Random;
+import com.phantompowers.compat.WorldRenderContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -26,12 +26,12 @@ import java.util.Map;
  */
 public final class ClientTornado {
 	private static final class Twister {
-		Vec3d prev, cur;
+		Vec3 prev, cur;
 		int age, life, fadeOut = -1;
 		float scale = 1f;
 		boolean dark;
 
-		Twister(Vec3d at, int age) {
+		Twister(Vec3 at, int age) {
 			prev = cur = at;
 			this.age = age;
 		}
@@ -40,14 +40,14 @@ public final class ClientTornado {
 	private static final Map<Integer, Twister> ACTIVE = new HashMap<>();
 	private static final float HEIGHT = 17f;
 	private static final int LAYERS = 30, SEGS = 36;
-	private static final DustParticleEffect GREEN = new DustParticleEffect(new Vector3f(0.3f, 1f, 0.5f), 1.6f);
-	private static final DustParticleEffect RED = new DustParticleEffect(new Vector3f(1f, 0.31f, 0.78f), 1.4f);
-	private static final DustParticleEffect PALE = new DustParticleEffect(new Vector3f(0.85f, 1f, 0.9f), 1.2f);
+	private static final DustParticleOptions GREEN = new DustParticleOptions(new Vector3f(0.3f, 1f, 0.5f), 1.6f);
+	private static final DustParticleOptions RED = new DustParticleOptions(new Vector3f(1f, 0.31f, 0.78f), 1.4f);
+	private static final DustParticleOptions PALE = new DustParticleOptions(new Vector3f(0.85f, 1f, 0.9f), 1.2f);
 
 	private ClientTornado() {}
 
 	public static void update(TornadoPayload p) {
-		Vec3d at = new Vec3d(p.x(), p.y(), p.z());
+		Vec3 at = new Vec3(p.x(), p.y(), p.z());
 		Twister t = ACTIVE.get(p.id());
 		if (t == null) {
 			t = new Twister(at, p.age());
@@ -67,9 +67,9 @@ public final class ClientTornado {
 		ACTIVE.clear();
 	}
 
-	public static void tick(MinecraftClient mc) {
+	public static void tick(Minecraft mc) {
 		Iterator<Twister> it = ACTIVE.values().iterator();
-		Random r = Random.create();
+		RandomSource r = RandomSource.create();
 		while (it.hasNext()) {
 			Twister t = it.next();
 			t.life++;
@@ -81,8 +81,8 @@ public final class ClientTornado {
 				it.remove();
 				continue;
 			}
-			Vec3d c = t.cur;
-			if (mc.world == null || t.fadeOut >= 0) continue;
+			Vec3 c = t.cur;
+			if (mc.level == null || t.fadeOut >= 0) continue;
 			// Debris and dust whipping round the funnel
 			float sc = t.scale;
 			for (int i = 0; i < (sc < 0.6f ? 2 : 4); i++) {
@@ -93,11 +93,11 @@ public final class ClientTornado {
 				double a = r.nextDouble() * Math.PI * 2;
 				double x = c.x + Math.cos(a) * rad, z = c.z + Math.sin(a) * rad;
 				double vx = -Math.sin(a) * 0.55, vz = Math.cos(a) * 0.55;
-				mc.world.addParticle(i == 0 ? ParticleTypes.CLOUD : ParticleTypes.POOF, x, c.y + y, z, vx, 0.08, vz);
+				mc.level.addParticle(i == 0 ? ParticleTypes.CLOUD : ParticleTypes.POOF, x, c.y + y, z, vx, 0.08, vz);
 			}
 			for (int i = 0; i < 3; i++) {
 				double a = r.nextDouble() * Math.PI * 2, rad = (1.5 + r.nextDouble() * 2.5) * sc;
-				mc.world.addParticle(i == 0 ? PALE : (t.dark ? RED : GREEN), c.x + Math.cos(a) * rad, c.y + 0.2 + r.nextDouble() * 0.8, c.z + Math.sin(a) * rad, 0, 0, 0);
+				mc.level.addParticle(i == 0 ? PALE : (t.dark ? RED : GREEN), c.x + Math.cos(a) * rad, c.y + 0.2 + r.nextDouble() * 0.8, c.z + Math.sin(a) * rad, 0, 0, 0);
 			}
 		}
 	}
@@ -118,31 +118,31 @@ public final class ClientTornado {
 
 	public static void render(WorldRenderContext ctx) {
 		if (ACTIVE.isEmpty()) return;
-		VertexConsumerProvider consumers = ctx.consumers();
-		MatrixStack ms = ctx.matrixStack();
+		MultiBufferSource consumers = ctx.consumers();
+		PoseStack ms = ctx.matrixStack();
 		if (consumers == null || ms == null) return;
-		float partial = ctx.tickCounter().getTickDelta(true);
-		Vec3d cam = ctx.camera().getPos();
-		VertexConsumer vc = consumers.getBuffer(RenderLayer.getLightning());
-		ms.push();
+		float partial = ctx.tickCounter().getGameTimeDeltaPartialTick(true);
+		Vec3 cam = ctx.camera().getPosition();
+		VertexConsumer vc = consumers.getBuffer(RenderType.lightning());
+		ms.pushPose();
 		ms.translate(-cam.x, -cam.y, -cam.z);
 		for (Twister t : ACTIVE.values()) {
-			Vec3d c = t.prev.lerp(t.cur, partial);
-			ms.push();
+			Vec3 c = t.prev.lerp(t.cur, partial);
+			ms.pushPose();
 			ms.translate(c.x, c.y, c.z);
 			ms.scale(t.scale, t.scale, t.scale);
 			ms.translate(-c.x, -c.y, -c.z);
-			Matrix4f m = ms.peek().getPositionMatrix();
+			Matrix4f m = ms.last().pose();
 			darkNow = t.dark;
 			draw(vc, m, t, c, partial);
-			ms.pop();
+			ms.popPose();
 		}
-		ms.pop();
+		ms.popPose();
 	}
 
 	private static boolean darkNow;
 
-	private static void draw(VertexConsumer vc, Matrix4f m, Twister t, Vec3d c, float partial) {
+	private static void draw(VertexConsumer vc, Matrix4f m, Twister t, Vec3 c, float partial) {
 		{
 			float time = t.age + partial;
 			float fade = Math.min(1f, time / 20f);
@@ -162,7 +162,7 @@ public final class ClientTornado {
 	 * One spinning shell of the funnel. Brightness follows spiral stripes that climb as they turn,
 	 * so the funnel looks like it's twisting upward.
 	 */
-	private static void shell(VertexConsumer vc, Matrix4f m, Vec3d c, float time, float fade, double scale,
+	private static void shell(VertexConsumer vc, Matrix4f m, Vec3 c, float time, float fade, double scale,
 			float spinSpeed, int stripes, float strength, int r, int g, int b) {
 		float spin = time * spinSpeed;
 		for (int i = 0; i < LAYERS; i++) {
@@ -184,14 +184,14 @@ public final class ClientTornado {
 				float cx = (float) (x1 + Math.cos(a1) * r1), cz = (float) (z1 + Math.sin(a1) * r1);
 				float dx = (float) (x1 + Math.cos(a0) * r1), dz = (float) (z1 + Math.sin(a0) * r1);
 				float yb = (float) (c.y + y0), yt = (float) (c.y + y1);
-				vc.vertex(m, ax, yb, az).color(tr(r, g), tg(r, g), tb(b), al00);
-				vc.vertex(m, bx, yb, bz).color(tr(r, g), tg(r, g), tb(b), al10);
-				vc.vertex(m, cx, yt, cz).color(tr(r, g), tg(r, g), tb(b), al11);
-				vc.vertex(m, dx, yt, dz).color(tr(r, g), tg(r, g), tb(b), al01);
-				vc.vertex(m, dx, yt, dz).color(tr(r, g), tg(r, g), tb(b), al01);
-				vc.vertex(m, cx, yt, cz).color(tr(r, g), tg(r, g), tb(b), al11);
-				vc.vertex(m, bx, yb, bz).color(tr(r, g), tg(r, g), tb(b), al10);
-				vc.vertex(m, ax, yb, az).color(tr(r, g), tg(r, g), tb(b), al00);
+				vc.vertex(m, ax, yb, az).color(tr(r, g), tg(r, g), tb(b), al00).endVertex();
+				vc.vertex(m, bx, yb, bz).color(tr(r, g), tg(r, g), tb(b), al10).endVertex();
+				vc.vertex(m, cx, yt, cz).color(tr(r, g), tg(r, g), tb(b), al11).endVertex();
+				vc.vertex(m, dx, yt, dz).color(tr(r, g), tg(r, g), tb(b), al01).endVertex();
+				vc.vertex(m, dx, yt, dz).color(tr(r, g), tg(r, g), tb(b), al01).endVertex();
+				vc.vertex(m, cx, yt, cz).color(tr(r, g), tg(r, g), tb(b), al11).endVertex();
+				vc.vertex(m, bx, yb, bz).color(tr(r, g), tg(r, g), tb(b), al10).endVertex();
+				vc.vertex(m, ax, yb, az).color(tr(r, g), tg(r, g), tb(b), al00).endVertex();
 			}
 		}
 	}
@@ -206,12 +206,12 @@ public final class ClientTornado {
 		double s = Math.sin(stripes * (angle + spin) - y * 0.75);
 		double streak = Math.pow(Math.max(0, s), 3);
 		double v = (0.18 + 0.82 * streak) * strength;
-		return MathHelper.clamp((int) (v * 255), 0, 255);
+		return Mth.clamp((int) (v * 255), 0, 255);
 	}
 
 	/** Crackling bolts of wail energy twisting up the core. */
-	private static void bolts(VertexConsumer vc, Matrix4f m, Vec3d c, float time, float fade) {
-		Random r = Random.create((long) (time / 2) * 31L + 7);
+	private static void bolts(VertexConsumer vc, Matrix4f m, Vec3 c, float time, float fade) {
+		RandomSource r = RandomSource.create((long) (time / 2) * 31L + 7);
 		for (int bolt = 0; bolt < 3; bolt++) {
 			double phase = r.nextDouble() * Math.PI * 2;
 			double px = c.x + swayX(0, time), py = c.y, pz = c.z + swayZ(0, time);
@@ -233,7 +233,7 @@ public final class ClientTornado {
 	}
 
 	/** A dusty swirling ring where the funnel touches the ground. */
-	private static void skirt(VertexConsumer vc, Matrix4f m, Vec3d c, float time, float fade) {
+	private static void skirt(VertexConsumer vc, Matrix4f m, Vec3 c, float time, float fade) {
 		int segs = 40;
 		for (int ring = 0; ring < 3; ring++) {
 			double rin = 1.0 + ring * 1.1, rout = rin + 0.9;
@@ -241,21 +241,21 @@ public final class ClientTornado {
 			for (int k = 0; k < segs; k++) {
 				double a0 = k * Math.PI * 2 / segs, a1 = (k + 1) * Math.PI * 2 / segs;
 				double s = Math.sin(3 * (a0 - time * (0.35 - ring * 0.08)) + ring);
-				int al = (int) (MathHelper.clamp(0.15 + 0.5 * Math.max(0, s), 0, 1) * 140 * fade * (1 - ring * 0.25));
+				int al = (int) (Mth.clamp(0.15 + 0.5 * Math.max(0, s), 0, 1) * 140 * fade * (1 - ring * 0.25));
 				if (al < 4) continue;
 				float x0 = (float) (c.x + Math.cos(a0) * rin), z0 = (float) (c.z + Math.sin(a0) * rin);
 				float x1 = (float) (c.x + Math.cos(a1) * rin), z1 = (float) (c.z + Math.sin(a1) * rin);
 				float x2 = (float) (c.x + Math.cos(a1) * rout), z2 = (float) (c.z + Math.sin(a1) * rout);
 				float x3 = (float) (c.x + Math.cos(a0) * rout), z3 = (float) (c.z + Math.sin(a0) * rout);
 				float yy = (float) y;
-				vc.vertex(m, x0, yy, z0).color(tr(150, 255), tg(150, 255), tb(190), al);
-				vc.vertex(m, x1, yy, z1).color(tr(150, 255), tg(150, 255), tb(190), al);
-				vc.vertex(m, x2, yy + 0.25f, z2).color(tr(80, 200), tg(80, 200), tb(120), 0);
-				vc.vertex(m, x3, yy + 0.25f, z3).color(tr(80, 200), tg(80, 200), tb(120), 0);
-				vc.vertex(m, x3, yy + 0.25f, z3).color(tr(80, 200), tg(80, 200), tb(120), 0);
-				vc.vertex(m, x2, yy + 0.25f, z2).color(tr(80, 200), tg(80, 200), tb(120), 0);
-				vc.vertex(m, x1, yy, z1).color(tr(150, 255), tg(150, 255), tb(190), al);
-				vc.vertex(m, x0, yy, z0).color(tr(150, 255), tg(150, 255), tb(190), al);
+				vc.vertex(m, x0, yy, z0).color(tr(150, 255), tg(150, 255), tb(190), al).endVertex();
+				vc.vertex(m, x1, yy, z1).color(tr(150, 255), tg(150, 255), tb(190), al).endVertex();
+				vc.vertex(m, x2, yy + 0.25f, z2).color(tr(80, 200), tg(80, 200), tb(120), 0).endVertex();
+				vc.vertex(m, x3, yy + 0.25f, z3).color(tr(80, 200), tg(80, 200), tb(120), 0).endVertex();
+				vc.vertex(m, x3, yy + 0.25f, z3).color(tr(80, 200), tg(80, 200), tb(120), 0).endVertex();
+				vc.vertex(m, x2, yy + 0.25f, z2).color(tr(80, 200), tg(80, 200), tb(120), 0).endVertex();
+				vc.vertex(m, x1, yy, z1).color(tr(150, 255), tg(150, 255), tb(190), al).endVertex();
+				vc.vertex(m, x0, yy, z0).color(tr(150, 255), tg(150, 255), tb(190), al).endVertex();
 			}
 		}
 	}
@@ -279,14 +279,14 @@ public final class ClientTornado {
 		for (int k = 0; k < 2; k++) {
 			float ox = k == 0 ? w : 0, oz = k == 0 ? 0 : w;
 			float ax = (float) x0, ay = (float) y0, az = (float) z0, bx = (float) x1, by = (float) y1, bz = (float) z1;
-			vc.vertex(m, ax - ox, ay, az - oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, ax + ox, ay, az + oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, bx + ox, by, bz + oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, bx - ox, by, bz - oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, bx - ox, by, bz - oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, bx + ox, by, bz + oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, ax + ox, ay, az + oz).color(tr(r, g), tg(r, g), tb(b), a);
-			vc.vertex(m, ax - ox, ay, az - oz).color(tr(r, g), tg(r, g), tb(b), a);
+			vc.vertex(m, ax - ox, ay, az - oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, ax + ox, ay, az + oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, bx + ox, by, bz + oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, bx - ox, by, bz - oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, bx - ox, by, bz - oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, bx + ox, by, bz + oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, ax + ox, ay, az + oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
+			vc.vertex(m, ax - ox, ay, az - oz).color(tr(r, g), tg(r, g), tb(b), a).endVertex();
 		}
 	}
 }

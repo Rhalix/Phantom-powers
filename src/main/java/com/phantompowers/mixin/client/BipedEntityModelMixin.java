@@ -1,11 +1,11 @@
 package com.phantompowers.mixin.client;
 
 import com.phantompowers.entity.GliderEntity;
-import net.minecraft.client.model.ModelPart;
-import net.minecraft.client.render.entity.model.BipedEntityModel;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Holding the Thunder Guitar: hold it like a real guitar (right hand strumming, left hand on the neck)
  * and rock out when you play it.
  */
-@Mixin(BipedEntityModel.class)
+@Mixin(HumanoidModel.class)
 public abstract class BipedEntityModelMixin {
 	@Shadow @Final public ModelPart head;
 	@Shadow @Final public ModelPart hat;
@@ -30,13 +30,13 @@ public abstract class BipedEntityModelMixin {
 	@Shadow @Final public ModelPart rightLeg;
 	@Shadow @Final public ModelPart leftLeg;
 
-	@Inject(method = "setAngles(Lnet/minecraft/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
+	@Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
 	private void phantom$poses(LivingEntity entity, float limbAngle, float limbDistance, float age, float headYaw, float headPitch, CallbackInfo ci) {
 		if (entity instanceof com.phantompowers.entity.GhostCloneEntity clone) {
 			phantom$clonePose(clone.wailing(), age);
 			return;
 		}
-		if (!(entity instanceof PlayerEntity)) return;
+		if (!(entity instanceof Player)) return;
 		if (entity.getVehicle() instanceof GliderEntity) phantom$gliderPose(age);
 		if (entity.getVehicle() instanceof com.phantompowers.entity.GhostBikeEntity) phantom$bikePose(age);
 		if (entity.getVehicle() instanceof com.phantompowers.entity.SkimmerEntity sk) phantom$skimmerPose(sk, age - (int) age, age);
@@ -75,20 +75,20 @@ public abstract class BipedEntityModelMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$skimmerPose(com.phantompowers.entity.SkimmerEntity sk, float partial, float age) {
 		float seat = sk.seatProgress(partial);
-		float vault = seat < 1f ? MathHelper.sin(seat * MathHelper.PI) : 0f;
+		float vault = seat < 1f ? Mth.sin(seat * Mth.PI) : 0f;
 		float fly = sk.enginePower(partial);
 		// hands on the sticks
-		rightArm.pitch = MathHelper.lerp(vault, -1.05f - 0.08f * MathHelper.sin(age * 0.2f) * fly, -2.7f);
-		leftArm.pitch = MathHelper.lerp(vault, -1.05f + 0.08f * MathHelper.sin(age * 0.2f) * fly, -2.7f);
-		rightArm.yaw = MathHelper.lerp(vault, 0.18f, -0.1f);
-		leftArm.yaw = MathHelper.lerp(vault, -0.18f, 0.1f);
-		rightArm.roll = 0f;
-		leftArm.roll = 0f;
+		rightArm.xRot = Mth.lerp(vault, -1.05f - 0.08f * Mth.sin(age * 0.2f) * fly, -2.7f);
+		leftArm.xRot = Mth.lerp(vault, -1.05f + 0.08f * Mth.sin(age * 0.2f) * fly, -2.7f);
+		rightArm.yRot = Mth.lerp(vault, 0.18f, -0.1f);
+		leftArm.yRot = Mth.lerp(vault, -0.18f, 0.1f);
+		rightArm.zRot = 0f;
+		leftArm.zRot = 0f;
 		if (vault > 0f) {
 			// knees tucked up as you hop the cockpit wall
-			rightLeg.pitch = MathHelper.lerp(vault, rightLeg.pitch, -2.0f);
-			leftLeg.pitch = MathHelper.lerp(vault, leftLeg.pitch, -1.7f);
-			body.pitch = 0.35f * vault;
+			rightLeg.xRot = Mth.lerp(vault, rightLeg.xRot, -2.0f);
+			leftLeg.xRot = Mth.lerp(vault, leftLeg.xRot, -1.7f);
+			body.xRot = 0.35f * vault;
 		}
 	}
 
@@ -98,18 +98,18 @@ public abstract class BipedEntityModelMixin {
 		float change = com.phantompowers.Cutscenes.HERO_OFF_CHANGE;
 		float sigh = phantom$ease(t / 14f) * (1 - phantom$ease((t - 22f) / 10f));
 		float stretch = phantom$ease((t - change + 2f) / 10f);
-		head.pitch = 0.3f * sigh - 0.25f * stretch;
-		head.yaw = 0f;
-		hat.copyTransform(head);
-		body.pitch = 0.12f * sigh;
-		rightArm.pitch = 0.1f * sigh - 2.6f * stretch;
-		rightArm.roll = 0.1f + 0.3f * stretch;
-		rightArm.yaw = 0f;
-		leftArm.pitch = 0.1f * sigh + 0.15f * stretch;
-		leftArm.roll = -0.15f - 0.35f * stretch;   // hand on hip
-		leftArm.yaw = 0.3f * stretch;
-		rightLeg.roll = 0.08f;
-		leftLeg.roll = -0.08f;
+		head.xRot = 0.3f * sigh - 0.25f * stretch;
+		head.yRot = 0f;
+		hat.copyFrom(head);
+		body.xRot = 0.12f * sigh;
+		rightArm.xRot = 0.1f * sigh - 2.6f * stretch;
+		rightArm.zRot = 0.1f + 0.3f * stretch;
+		rightArm.yRot = 0f;
+		leftArm.xRot = 0.1f * sigh + 0.15f * stretch;
+		leftArm.zRot = -0.15f - 0.35f * stretch;   // hand on hip
+		leftArm.yRot = 0.3f * stretch;
+		rightLeg.zRot = 0.08f;
+		leftLeg.zRot = -0.08f;
 	}
 
 	/** The dark form fighting to stay: doubled over clutching your head, shaking, then thrown back as it bursts free. */
@@ -118,20 +118,20 @@ public abstract class BipedEntityModelMixin {
 		float change = com.phantompowers.Cutscenes.DARK_OFF_CHANGE;
 		float clutch = phantom$ease((t - 6f) / 10f) * (1 - phantom$ease((t - change + 2f) / 4f));
 		float burst = phantom$ease((t - change + 2f) / 4f) * (1 - phantom$ease((t - change - 6f) / 10f));
-		float shake = MathHelper.sin(age * 3.3f) * 0.07f * clutch;
-		body.pitch = 0.35f * clutch - 0.2f * burst;
-		head.pitch = 0.5f * clutch - 0.6f * burst + shake;
-		head.yaw = shake;
-		hat.copyTransform(head);
+		float shake = Mth.sin(age * 3.3f) * 0.07f * clutch;
+		body.xRot = 0.35f * clutch - 0.2f * burst;
+		head.xRot = 0.5f * clutch - 0.6f * burst + shake;
+		head.yRot = shake;
+		hat.copyFrom(head);
 		// hands up to the head
-		rightArm.pitch = -2.6f * clutch + 0.3f * burst + shake;
-		rightArm.roll = 0.6f * clutch + 0.9f * burst;
-		rightArm.yaw = -0.4f * clutch;
-		leftArm.pitch = -2.6f * clutch + 0.3f * burst - shake;
-		leftArm.roll = -0.6f * clutch - 0.9f * burst;
-		leftArm.yaw = 0.4f * clutch;
-		rightLeg.pitch = 0.2f * clutch;
-		leftLeg.pitch = -0.15f * clutch;
+		rightArm.xRot = -2.6f * clutch + 0.3f * burst + shake;
+		rightArm.zRot = 0.6f * clutch + 0.9f * burst;
+		rightArm.yRot = -0.4f * clutch;
+		leftArm.xRot = -2.6f * clutch + 0.3f * burst - shake;
+		leftArm.zRot = -0.6f * clutch - 0.9f * burst;
+		leftArm.yRot = 0.4f * clutch;
+		rightLeg.xRot = 0.2f * clutch;
+		leftLeg.xRot = -0.15f * clutch;
 	}
 
 	/** Suit coming off: arms held out as the plates pull away, then a shoulder roll and a shake of the hands. */
@@ -140,15 +140,15 @@ public abstract class BipedEntityModelMixin {
 		float done = com.phantompowers.Cutscenes.SUIT_OFF_DONE;
 		float out = phantom$ease(t / 8f) * (1 - phantom$ease((t - done + 8f) / 8f));
 		float roll = phantom$ease((t - done + 4f) / 6f);
-		float shakeHands = MathHelper.sin(age * 1.8f) * 0.15f * roll * (1 - phantom$ease((t - done - 8f) / 6f));
-		head.pitch = 0.1f * out - 0.05f * roll;
-		head.roll = MathHelper.sin(t * 0.2f) * 0.12f * roll;
-		hat.copyTransform(head);
-		rightArm.pitch = -0.2f * out + shakeHands;
-		rightArm.roll = 1.0f * out + 0.15f;
-		leftArm.pitch = -0.2f * out - shakeHands;
-		leftArm.roll = -1.0f * out - 0.15f;
-		rightArm.yaw = leftArm.yaw = 0f;
+		float shakeHands = Mth.sin(age * 1.8f) * 0.15f * roll * (1 - phantom$ease((t - done - 8f) / 6f));
+		head.xRot = 0.1f * out - 0.05f * roll;
+		head.zRot = Mth.sin(t * 0.2f) * 0.12f * roll;
+		hat.copyFrom(head);
+		rightArm.xRot = -0.2f * out + shakeHands;
+		rightArm.zRot = 1.0f * out + 0.15f;
+		leftArm.xRot = -0.2f * out - shakeHands;
+		leftArm.zRot = -1.0f * out - 0.15f;
+		rightArm.yRot = leftArm.yRot = 0f;
 	}
 
 	/**
@@ -159,22 +159,22 @@ public abstract class BipedEntityModelMixin {
 	private void phantom$auraPose(float t, float age) {
 		float set = phantom$ease(t / 10f);
 		float rise = phantom$ease((t - 28f) / 18f);
-		float breathe = MathHelper.sin(age * 0.15f) * 0.03f;
-		float tremble = MathHelper.sin(age * 2.5f) * 0.015f * rise;
-		head.pitch = 0.5f * set * (1 - rise) - 0.12f * rise + breathe;
-		head.yaw = 0f;
-		hat.copyTransform(head);
-		body.pitch = 0.08f * set * (1 - rise);
-		rightLeg.roll = 0.2f * set;
-		leftLeg.roll = -0.2f * set;
-		rightLeg.pitch = leftLeg.pitch = 0f;
+		float breathe = Mth.sin(age * 0.15f) * 0.03f;
+		float tremble = Mth.sin(age * 2.5f) * 0.015f * rise;
+		head.xRot = 0.5f * set * (1 - rise) - 0.12f * rise + breathe;
+		head.yRot = 0f;
+		hat.copyFrom(head);
+		body.xRot = 0.08f * set * (1 - rise);
+		rightLeg.zRot = 0.2f * set;
+		leftLeg.zRot = -0.2f * set;
+		rightLeg.xRot = leftLeg.xRot = 0f;
 		// clenched fists held a little out from the sides, drawing back to the hips
-		rightArm.pitch = MathHelper.lerp(rise, 0.05f, 0.35f) + tremble;
-		rightArm.yaw = 0f;
-		rightArm.roll = MathHelper.lerp(rise, 0.32f, 0.55f) + breathe;
-		leftArm.pitch = MathHelper.lerp(rise, 0.05f, 0.35f) - tremble;
-		leftArm.yaw = 0f;
-		leftArm.roll = MathHelper.lerp(rise, -0.32f, -0.55f) - breathe;
+		rightArm.xRot = Mth.lerp(rise, 0.05f, 0.35f) + tremble;
+		rightArm.yRot = 0f;
+		rightArm.zRot = Mth.lerp(rise, 0.32f, 0.55f) + breathe;
+		leftArm.xRot = Mth.lerp(rise, 0.05f, 0.35f) - tremble;
+		leftArm.yRot = 0f;
+		leftArm.zRot = Mth.lerp(rise, -0.32f, -0.55f) - breathe;
 	}
 
 	/** Suiting up: arms out wide while the plates fly round you, then the fists clench and come down as it locks on. */
@@ -183,21 +183,21 @@ public abstract class BipedEntityModelMixin {
 		float plates = com.phantompowers.Cutscenes.SUIT_PLATES, done = com.phantompowers.Cutscenes.SUIT_DONE;
 		float out = phantom$ease((t - 4f) / 10f) * (1 - phantom$ease((t - done + 6f) / 8f));
 		float lock = phantom$ease((t - done + 6f) / 8f);
-		head.pitch = -0.1f * out + 0.15f * lock;
-		head.yaw = MathHelper.sin(t * 0.05f) * 0.2f * out;   // glancing at the plates as they come
-		hat.copyTransform(head);
-		rightArm.pitch = -0.1f * out - 0.5f * lock;
-		rightArm.roll = 1.25f * out + 0.15f * lock;
-		leftArm.pitch = -0.1f * out - 0.5f * lock;
-		leftArm.roll = -1.25f * out - 0.15f * lock;
-		rightArm.yaw = leftArm.yaw = 0f;
-		rightLeg.roll = 0.1f * (out + lock);
-		leftLeg.roll = -0.1f * (out + lock);
+		head.xRot = -0.1f * out + 0.15f * lock;
+		head.yRot = Mth.sin(t * 0.05f) * 0.2f * out;   // glancing at the plates as they come
+		hat.copyFrom(head);
+		rightArm.xRot = -0.1f * out - 0.5f * lock;
+		rightArm.zRot = 1.25f * out + 0.15f * lock;
+		leftArm.xRot = -0.1f * out - 0.5f * lock;
+		leftArm.zRot = -1.25f * out - 0.15f * lock;
+		rightArm.yRot = leftArm.yRot = 0f;
+		rightLeg.zRot = 0.1f * (out + lock);
+		leftLeg.zRot = -0.1f * (out + lock);
 	}
 
 	@org.spongepowered.asm.mixin.Unique
 	private static float phantom$ease(float v) {
-		v = MathHelper.clamp(v, 0f, 1f);
+		v = Mth.clamp(v, 0f, 1f);
 		return v * v * (3 - 2 * v);
 	}
 
@@ -211,21 +211,21 @@ public abstract class BipedEntityModelMixin {
 		float open = phantom$ease((t - 30f) / 35f);
 		float fling = phantom$ease((t - (change - 3)) / 4f);
 		float bow = 1f - phantom$ease((t - 20f) / 30f);
-		float breathe = MathHelper.sin(age * 0.12f) * 0.03f;
-		head.pitch = 0.55f * bow - 0.25f * fling + breathe;
-		head.yaw = 0f;
-		hat.copyTransform(head);
-		body.pitch = -0.1f * fling;
+		float breathe = Mth.sin(age * 0.12f) * 0.03f;
+		head.xRot = 0.55f * bow - 0.25f * fling + breathe;
+		head.yRot = 0f;
+		hat.copyFrom(head);
+		body.xRot = -0.1f * fling;
 		// folded arms -> open, palms up -> flung out wide
-		rightArm.pitch = MathHelper.lerp(open, -1.15f, -0.35f) + breathe;
-		rightArm.yaw = MathHelper.lerp(open, 0.85f, 0f);
-		rightArm.roll = MathHelper.lerp(open, -0.1f, 0.85f) + 0.5f * fling;
-		leftArm.pitch = MathHelper.lerp(open, -1.15f, -0.35f) + breathe;
-		leftArm.yaw = MathHelper.lerp(open, -0.85f, 0f);
-		leftArm.roll = MathHelper.lerp(open, 0.1f, -0.85f) - 0.5f * fling;
-		rightLeg.roll = 0.12f * open;
-		leftLeg.roll = -0.12f * open;
-		rightLeg.pitch = leftLeg.pitch = 0f;
+		rightArm.xRot = Mth.lerp(open, -1.15f, -0.35f) + breathe;
+		rightArm.yRot = Mth.lerp(open, 0.85f, 0f);
+		rightArm.zRot = Mth.lerp(open, -0.1f, 0.85f) + 0.5f * fling;
+		leftArm.xRot = Mth.lerp(open, -1.15f, -0.35f) + breathe;
+		leftArm.yRot = Mth.lerp(open, -0.85f, 0f);
+		leftArm.zRot = Mth.lerp(open, 0.1f, -0.85f) - 0.5f * fling;
+		rightLeg.zRot = 0.12f * open;
+		leftLeg.zRot = -0.12f * open;
+		rightLeg.xRot = leftLeg.xRot = 0f;
 	}
 
 	/** The portal surge: twisting and shaking as the energy rips through you, then thrown out, dazed. */
@@ -233,54 +233,54 @@ public abstract class BipedEntityModelMixin {
 	private void phantom$originPose(float t, float age) {
 		float blast = com.phantompowers.Cutscenes.ORIGIN_BLAST;
 		if (t < 18f) {
-			head.pitch = -0.2f;
-			head.yaw = MathHelper.sin(t * 0.3f) * 0.4f;   // looking around, confused
+			head.xRot = -0.2f;
+			head.yRot = Mth.sin(t * 0.3f) * 0.4f;   // looking around, confused
 		} else if (t < blast) {
 			float k = phantom$ease((t - 18f) / 6f);
-			float shake = MathHelper.sin(age * 3.1f) * 0.12f * k;
-			body.pitch = -0.25f * k;
-			head.pitch = -0.7f * k + shake;
-			head.yaw = shake;
-			rightArm.pitch = -0.4f * k + shake;
-			rightArm.roll = 1.3f * k;
-			leftArm.pitch = -0.4f * k - shake;
-			leftArm.roll = -1.3f * k;
-			rightLeg.roll = 0.2f * k;
-			leftLeg.roll = -0.2f * k;
+			float shake = Mth.sin(age * 3.1f) * 0.12f * k;
+			body.xRot = -0.25f * k;
+			head.xRot = -0.7f * k + shake;
+			head.yRot = shake;
+			rightArm.xRot = -0.4f * k + shake;
+			rightArm.zRot = 1.3f * k;
+			leftArm.xRot = -0.4f * k - shake;
+			leftArm.zRot = -1.3f * k;
+			rightLeg.zRot = 0.2f * k;
+			leftLeg.zRot = -0.2f * k;
 		} else {
 			float k = 1f - phantom$ease((t - blast - 10f) / 25f);
-			body.pitch = 0.25f * k;
-			head.pitch = 0.3f * k;
-			head.roll = MathHelper.sin(age * 0.2f) * 0.15f * k;
-			rightArm.pitch = -0.6f * k;
-			leftArm.pitch = 0.3f * k;
+			body.xRot = 0.25f * k;
+			head.xRot = 0.3f * k;
+			head.zRot = Mth.sin(age * 0.2f) * 0.15f * k;
+			rightArm.xRot = -0.6f * k;
+			leftArm.xRot = 0.3f * k;
 		}
-		hat.copyTransform(head);
+		hat.copyFrom(head);
 	}
 
 	/** Flying round in circles: leaning hard into the turn, arms swept back. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$spinPose(float age) {
-		body.roll = 0f;
-		head.pitch = -0.4f;
-		hat.copyTransform(head);
-		rightArm.pitch = 0.5f;
-		rightArm.roll = 0.6f;
-		leftArm.pitch = 0.5f;
-		leftArm.roll = -0.6f;
-		rightLeg.pitch = 0.2f + MathHelper.sin(age * 0.6f) * 0.08f;
-		leftLeg.pitch = 0.25f - MathHelper.sin(age * 0.6f) * 0.08f;
+		body.zRot = 0f;
+		head.xRot = -0.4f;
+		hat.copyFrom(head);
+		rightArm.xRot = 0.5f;
+		rightArm.zRot = 0.6f;
+		leftArm.xRot = 0.5f;
+		leftArm.zRot = -0.6f;
+		rightLeg.xRot = 0.2f + Mth.sin(age * 0.6f) * 0.08f;
+		leftLeg.xRot = 0.25f - Mth.sin(age * 0.6f) * 0.08f;
 	}
 
 	/** Aiming the wrist launcher: right arm held straight out where you look, left hand steadying the wrist. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$aimPose(float a) {
-		rightArm.pitch = MathHelper.lerp(a, rightArm.pitch, head.pitch - MathHelper.HALF_PI);
-		rightArm.yaw = MathHelper.lerp(a, rightArm.yaw, head.yaw - 0.08f);
-		rightArm.roll = MathHelper.lerp(a, rightArm.roll, 0f);
-		leftArm.pitch = MathHelper.lerp(a, leftArm.pitch, head.pitch - 1.3f);
-		leftArm.yaw = MathHelper.lerp(a, leftArm.yaw, head.yaw + 0.6f);
-		leftArm.roll = MathHelper.lerp(a, leftArm.roll, 0f);
+		rightArm.xRot = Mth.lerp(a, rightArm.xRot, head.xRot - Mth.HALF_PI);
+		rightArm.yRot = Mth.lerp(a, rightArm.yRot, head.yRot - 0.08f);
+		rightArm.zRot = Mth.lerp(a, rightArm.zRot, 0f);
+		leftArm.xRot = Mth.lerp(a, leftArm.xRot, head.xRot - 1.3f);
+		leftArm.yRot = Mth.lerp(a, leftArm.yRot, head.yRot + 0.6f);
+		leftArm.zRot = Mth.lerp(a, leftArm.zRot, 0f);
 	}
 
 	/**
@@ -291,126 +291,126 @@ public abstract class BipedEntityModelMixin {
 	private void phantom$portalPose(float t, float age) {
 		float blast = com.phantompowers.DarkPowers.PORTAL_BLAST;
 		if (t < blast) {
-			float lean = MathHelper.clamp(t / 12f, 0f, 1f);
-			float poke = MathHelper.clamp((t - 14f) / 6f, 0f, 1f) * (1f - MathHelper.clamp((t - 30f) / 6f, 0f, 1f));
-			body.pitch = 0.18f * lean;
-			head.pitch = 0.25f * lean;
-			head.yaw = MathHelper.sin(t * 0.15f) * 0.15f * (1 - poke);
-			rightArm.pitch = -0.4f * lean - 1.1f * poke;
-			rightArm.yaw = -0.15f * poke;
-			leftArm.pitch = -0.2f * lean;
+			float lean = Mth.clamp(t / 12f, 0f, 1f);
+			float poke = Mth.clamp((t - 14f) / 6f, 0f, 1f) * (1f - Mth.clamp((t - 30f) / 6f, 0f, 1f));
+			body.xRot = 0.18f * lean;
+			head.xRot = 0.25f * lean;
+			head.yRot = Mth.sin(t * 0.15f) * 0.15f * (1 - poke);
+			rightArm.xRot = -0.4f * lean - 1.1f * poke;
+			rightArm.yRot = -0.15f * poke;
+			leftArm.xRot = -0.2f * lean;
 			// scratching your head while it hums
-			float scratch = MathHelper.clamp((t - 34f) / 4f, 0f, 1f);
-			leftArm.pitch = MathHelper.lerp(scratch, leftArm.pitch, -2.6f + MathHelper.sin(age * 1.6f) * 0.08f);
-			leftArm.roll = MathHelper.lerp(scratch, leftArm.roll, -0.5f);
+			float scratch = Mth.clamp((t - 34f) / 4f, 0f, 1f);
+			leftArm.xRot = Mth.lerp(scratch, leftArm.xRot, -2.6f + Mth.sin(age * 1.6f) * 0.08f);
+			leftArm.zRot = Mth.lerp(scratch, leftArm.zRot, -0.5f);
 		} else {
 			float k = t - blast;
-			float in = MathHelper.clamp(k / 3f, 0f, 1f);
+			float in = Mth.clamp(k / 3f, 0f, 1f);
 			in = in * in * (3 - 2 * in);
-			float hit = MathHelper.clamp(1f - (k - 14f) / 14f, 0f, 1f) * in;
-			float shake = MathHelper.sin(age * 2.9f) * 0.08f * hit;
-			body.pitch = -0.35f * hit;
-			head.pitch = -0.6f * hit + shake;
-			head.yaw = shake;
-			rightArm.pitch = MathHelper.lerp(hit, rightArm.pitch, -2.4f + shake);
-			rightArm.roll = MathHelper.lerp(hit, rightArm.roll, -0.7f);
-			leftArm.pitch = MathHelper.lerp(hit, leftArm.pitch, -2.4f - shake);
-			leftArm.roll = MathHelper.lerp(hit, leftArm.roll, 0.7f);
-			rightLeg.pitch = 0.35f * hit;
-			leftLeg.pitch = -0.2f * hit;
+			float hit = Mth.clamp(1f - (k - 14f) / 14f, 0f, 1f) * in;
+			float shake = Mth.sin(age * 2.9f) * 0.08f * hit;
+			body.xRot = -0.35f * hit;
+			head.xRot = -0.6f * hit + shake;
+			head.yRot = shake;
+			rightArm.xRot = Mth.lerp(hit, rightArm.xRot, -2.4f + shake);
+			rightArm.zRot = Mth.lerp(hit, rightArm.zRot, -0.7f);
+			leftArm.xRot = Mth.lerp(hit, leftArm.xRot, -2.4f - shake);
+			leftArm.zRot = Mth.lerp(hit, leftArm.zRot, 0.7f);
+			rightLeg.xRot = 0.35f * hit;
+			leftLeg.xRot = -0.2f * hit;
 			// dizzy wobble afterwards
 			float dizzy = 1f - hit;
-			body.roll = MathHelper.sin(age * 0.2f) * 0.08f * dizzy;
-			head.roll = MathHelper.sin(age * 0.2f + 0.6f) * 0.15f * dizzy;
+			body.zRot = Mth.sin(age * 0.2f) * 0.08f * dizzy;
+			head.zRot = Mth.sin(age * 0.2f + 0.6f) * 0.15f * dizzy;
 		}
-		hat.copyTransform(head);
+		hat.copyFrom(head);
 	}
 
 	/** A ghost clone: floats with its legs hanging; when it wails, head thrust forward and arms flung back. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$clonePose(float wail, float age) {
-		float sway = MathHelper.sin(age * 0.08f) * 0.1f;
-		rightLeg.pitch = 0.15f + sway;
-		leftLeg.pitch = -0.1f - sway;
-		rightLeg.yaw = leftLeg.yaw = 0;
-		rightArm.pitch = MathHelper.lerp(wail, sway * 0.5f, 0.5f);
-		leftArm.pitch = MathHelper.lerp(wail, -sway * 0.5f, 0.5f);
-		rightArm.roll = MathHelper.lerp(wail, 0.1f, 1.1f);
-		leftArm.roll = MathHelper.lerp(wail, -0.1f, -1.1f);
-		head.pitch = MathHelper.lerp(wail, head.pitch, 0.15f);
-		hat.copyTransform(head);
+		float sway = Mth.sin(age * 0.08f) * 0.1f;
+		rightLeg.xRot = 0.15f + sway;
+		leftLeg.xRot = -0.1f - sway;
+		rightLeg.yRot = leftLeg.yRot = 0;
+		rightArm.xRot = Mth.lerp(wail, sway * 0.5f, 0.5f);
+		leftArm.xRot = Mth.lerp(wail, -sway * 0.5f, 0.5f);
+		rightArm.zRot = Mth.lerp(wail, 0.1f, 1.1f);
+		leftArm.zRot = Mth.lerp(wail, -0.1f, -1.1f);
+		head.xRot = Mth.lerp(wail, head.xRot, 0.15f);
+		hat.copyFrom(head);
 	}
 
 	/** Riding Rev's bike: tucked forward over the tank, hands on the bars, knees bent to the pegs. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$bikePose(float age) {
 		float lean = 0.55f;
-		body.pitch = lean;
+		body.xRot = lean;
 		// the hips swing back as the torso leans forward
-		float hipY = 12f * MathHelper.cos(lean), hipZ = 12f * MathHelper.sin(lean);
-		rightLeg.pivotY = hipY;
-		leftLeg.pivotY = hipY;
-		rightLeg.pivotZ = hipZ;
-		leftLeg.pivotZ = hipZ;
-		rightLeg.pitch = -1.15f;
-		leftLeg.pitch = -1.15f;
-		rightLeg.yaw = 0.18f;
-		leftLeg.yaw = -0.18f;
-		rightLeg.roll = 0;
-		leftLeg.roll = 0;
-		float shoulderY = 2f * MathHelper.cos(lean), shoulderZ = 2f * MathHelper.sin(lean);
-		rightArm.pivotY = shoulderY;
-		leftArm.pivotY = shoulderY;
-		rightArm.pivotZ = shoulderZ;
-		leftArm.pivotZ = shoulderZ;
-		float bump = MathHelper.sin(age * 1.3f) * 0.02f;
-		rightArm.pitch = -1.25f + bump;
-		leftArm.pitch = -1.25f + bump;
-		rightArm.yaw = -0.1f;
-		leftArm.yaw = 0.1f;
-		rightArm.roll = 0;
-		leftArm.roll = 0;
-		head.pitch -= 0.35f;
-		hat.copyTransform(head);
+		float hipY = 12f * Mth.cos(lean), hipZ = 12f * Mth.sin(lean);
+		rightLeg.y = hipY;
+		leftLeg.y = hipY;
+		rightLeg.z = hipZ;
+		leftLeg.z = hipZ;
+		rightLeg.xRot = -1.15f;
+		leftLeg.xRot = -1.15f;
+		rightLeg.yRot = 0.18f;
+		leftLeg.yRot = -0.18f;
+		rightLeg.zRot = 0;
+		leftLeg.zRot = 0;
+		float shoulderY = 2f * Mth.cos(lean), shoulderZ = 2f * Mth.sin(lean);
+		rightArm.y = shoulderY;
+		leftArm.y = shoulderY;
+		rightArm.z = shoulderZ;
+		leftArm.z = shoulderZ;
+		float bump = Mth.sin(age * 1.3f) * 0.02f;
+		rightArm.xRot = -1.25f + bump;
+		leftArm.xRot = -1.25f + bump;
+		rightArm.yRot = -0.1f;
+		leftArm.yRot = 0.1f;
+		rightArm.zRot = 0;
+		leftArm.zRot = 0;
+		head.xRot -= 0.35f;
+		hat.copyFrom(head);
 	}
 
 	/** Superman flight: head up looking ahead, right fist punched forward, left arm along the side, legs together. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$supermanPose(float l, float age) {
-		float flutter = MathHelper.sin(age * 0.5f) * 0.03f;
-		head.pitch = MathHelper.lerp(l, head.pitch, -1.15f);
-		hat.copyTransform(head);
-		rightArm.pitch = MathHelper.lerp(l, rightArm.pitch, -3.0f + flutter);
-		rightArm.yaw = MathHelper.lerp(l, rightArm.yaw, 0f);
-		rightArm.roll = MathHelper.lerp(l, rightArm.roll, 0.08f);
-		leftArm.pitch = MathHelper.lerp(l, leftArm.pitch, 0.15f - flutter);
-		leftArm.yaw = MathHelper.lerp(l, leftArm.yaw, 0f);
-		leftArm.roll = MathHelper.lerp(l, leftArm.roll, -0.06f);
-		rightLeg.pitch = MathHelper.lerp(l, rightLeg.pitch, 0.05f + flutter);
-		leftLeg.pitch = MathHelper.lerp(l, leftLeg.pitch, 0.12f - flutter);
-		rightLeg.roll = MathHelper.lerp(l, rightLeg.roll, 0.02f);
-		leftLeg.roll = MathHelper.lerp(l, leftLeg.roll, -0.02f);
+		float flutter = Mth.sin(age * 0.5f) * 0.03f;
+		head.xRot = Mth.lerp(l, head.xRot, -1.15f);
+		hat.copyFrom(head);
+		rightArm.xRot = Mth.lerp(l, rightArm.xRot, -3.0f + flutter);
+		rightArm.yRot = Mth.lerp(l, rightArm.yRot, 0f);
+		rightArm.zRot = Mth.lerp(l, rightArm.zRot, 0.08f);
+		leftArm.xRot = Mth.lerp(l, leftArm.xRot, 0.15f - flutter);
+		leftArm.yRot = Mth.lerp(l, leftArm.yRot, 0f);
+		leftArm.zRot = Mth.lerp(l, leftArm.zRot, -0.06f);
+		rightLeg.xRot = Mth.lerp(l, rightLeg.xRot, 0.05f + flutter);
+		leftLeg.xRot = Mth.lerp(l, leftLeg.xRot, 0.12f - flutter);
+		rightLeg.zRot = Mth.lerp(l, rightLeg.zRot, 0.02f);
+		leftLeg.zRot = Mth.lerp(l, leftLeg.zRot, -0.02f);
 	}
 
 	/** The wail finale: head thrown back screaming, arms flung wide and back, the whole body shaking. */
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$wailPose(float t, float age) {
-		float in = MathHelper.clamp(t / 0.15f, 0f, 1f);
-		float shake = MathHelper.sin(age * 2.7f) * 0.04f * in;
-		body.pitch = -0.18f * in;
-		head.pitch = -0.55f * in + shake;
-		head.yaw = shake;
-		hat.copyTransform(head);
-		rightArm.pitch = 0.5f * in + shake;
-		rightArm.yaw = 0f;
-		rightArm.roll = 1.25f * in;
-		leftArm.pitch = 0.5f * in - shake;
-		leftArm.yaw = 0f;
-		leftArm.roll = -1.25f * in;
-		rightLeg.roll = 0.18f * in;
-		leftLeg.roll = -0.18f * in;
-		rightLeg.pitch = 0.1f * in;
-		leftLeg.pitch = 0.1f * in;
+		float in = Mth.clamp(t / 0.15f, 0f, 1f);
+		float shake = Mth.sin(age * 2.7f) * 0.04f * in;
+		body.xRot = -0.18f * in;
+		head.xRot = -0.55f * in + shake;
+		head.yRot = shake;
+		hat.copyFrom(head);
+		rightArm.xRot = 0.5f * in + shake;
+		rightArm.yRot = 0f;
+		rightArm.zRot = 1.25f * in;
+		leftArm.xRot = 0.5f * in - shake;
+		leftArm.yRot = 0f;
+		leftArm.zRot = -1.25f * in;
+		rightLeg.zRot = 0.18f * in;
+		leftLeg.zRot = -0.18f * in;
+		rightLeg.xRot = 0.1f * in;
+		leftLeg.xRot = 0.1f * in;
 	}
 
 	/**
@@ -420,121 +420,121 @@ public abstract class BipedEntityModelMixin {
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$heroPose(float t, float release, float age) {
 		// Remember the normal pose so we can blend back into it smoothly afterwards
-		float[] normal = {body.pitch, head.pitch, head.yaw, rightLeg.roll, leftLeg.roll, rightLeg.pitch, leftLeg.pitch, rightLeg.yaw, leftLeg.yaw,
-				rightArm.pitch, rightArm.yaw, rightArm.roll, leftArm.pitch, leftArm.yaw, leftArm.roll};
-		float rise = MathHelper.clamp(t / 0.55f, 0f, 1f);
-		float punchRaw = MathHelper.clamp((t - 0.55f) / 0.3f, 0f, 1f);   // a smooth punch, not a snap
+		float[] normal = {body.xRot, head.xRot, head.yRot, rightLeg.zRot, leftLeg.zRot, rightLeg.xRot, leftLeg.xRot, rightLeg.yRot, leftLeg.yRot,
+				rightArm.xRot, rightArm.yRot, rightArm.zRot, leftArm.xRot, leftArm.yRot, leftArm.zRot};
+		float rise = Mth.clamp(t / 0.55f, 0f, 1f);
+		float punchRaw = Mth.clamp((t - 0.55f) / 0.3f, 0f, 1f);   // a smooth punch, not a snap
 		float punch = punchRaw * punchRaw * (3 - 2 * punchRaw);
 		float ease = rise * rise * (3 - 2 * rise);
-		body.pitch = -0.08f * ease;
-		head.pitch = -0.25f * ease - 0.2f * punch;
-		head.yaw = 0f;
-		hat.copyTransform(head);
+		body.xRot = -0.08f * ease;
+		head.xRot = -0.25f * ease - 0.2f * punch;
+		head.yRot = 0f;
+		hat.copyFrom(head);
 		// Wide heroic stance
-		rightLeg.roll = 0.22f * ease;
-		leftLeg.roll = -0.22f * ease;
-		rightLeg.pitch = 0f;
-		leftLeg.pitch = 0f;
-		rightLeg.yaw = 0.15f * ease;
-		leftLeg.yaw = -0.15f * ease;
+		rightLeg.zRot = 0.22f * ease;
+		leftLeg.zRot = -0.22f * ease;
+		rightLeg.xRot = 0f;
+		leftLeg.xRot = 0f;
+		rightLeg.yRot = 0.15f * ease;
+		leftLeg.yRot = -0.15f * ease;
 		// Arms: crossed in front, then thrown out wide...
 		float cross = 1f - ease;
-		rightArm.pitch = -1.2f * cross - 0.2f * ease;
-		rightArm.yaw = -0.6f * cross;
-		rightArm.roll = 0.9f * ease;
-		leftArm.pitch = -1.2f * cross - 0.2f * ease;
-		leftArm.yaw = 0.6f * cross;
-		leftArm.roll = -0.9f * ease;
+		rightArm.xRot = -1.2f * cross - 0.2f * ease;
+		rightArm.yRot = -0.6f * cross;
+		rightArm.zRot = 0.9f * ease;
+		leftArm.xRot = -1.2f * cross - 0.2f * ease;
+		leftArm.yRot = 0.6f * cross;
+		leftArm.zRot = -0.9f * ease;
 		// ...then the right fist punches up to the sky, left hand on the hip
 		if (punch > 0f) {
-			rightArm.pitch = MathHelper.lerp(punch, rightArm.pitch, -2.9f);
-			rightArm.roll = MathHelper.lerp(punch, rightArm.roll, -0.25f);
-			rightArm.yaw = 0f;
-			leftArm.pitch = MathHelper.lerp(punch, leftArm.pitch, 0.25f);
-			leftArm.roll = MathHelper.lerp(punch, leftArm.roll, -0.75f);
-			leftArm.yaw = MathHelper.lerp(punch, leftArm.yaw, 0.4f);
+			rightArm.xRot = Mth.lerp(punch, rightArm.xRot, -2.9f);
+			rightArm.zRot = Mth.lerp(punch, rightArm.zRot, -0.25f);
+			rightArm.yRot = 0f;
+			leftArm.xRot = Mth.lerp(punch, leftArm.xRot, 0.25f);
+			leftArm.zRot = Mth.lerp(punch, leftArm.zRot, -0.75f);
+			leftArm.yRot = Mth.lerp(punch, leftArm.yRot, 0.4f);
 		}
 		// After the rings finish, the fist comes down and the stance relaxes gently
 		if (release > 0f) {
 			float w = release * release * (3 - 2 * release);
-			body.pitch = MathHelper.lerp(w, body.pitch, normal[0]);
-			head.pitch = MathHelper.lerp(w, head.pitch, normal[1]);
-			head.yaw = MathHelper.lerp(w, head.yaw, normal[2]);
-			hat.copyTransform(head);
-			rightLeg.roll = MathHelper.lerp(w, rightLeg.roll, normal[3]);
-			leftLeg.roll = MathHelper.lerp(w, leftLeg.roll, normal[4]);
-			rightLeg.pitch = MathHelper.lerp(w, rightLeg.pitch, normal[5]);
-			leftLeg.pitch = MathHelper.lerp(w, leftLeg.pitch, normal[6]);
-			rightLeg.yaw = MathHelper.lerp(w, rightLeg.yaw, normal[7]);
-			leftLeg.yaw = MathHelper.lerp(w, leftLeg.yaw, normal[8]);
-			rightArm.pitch = MathHelper.lerp(w, rightArm.pitch, normal[9]);
-			rightArm.yaw = MathHelper.lerp(w, rightArm.yaw, normal[10]);
-			rightArm.roll = MathHelper.lerp(w, rightArm.roll, normal[11]);
-			leftArm.pitch = MathHelper.lerp(w, leftArm.pitch, normal[12]);
-			leftArm.yaw = MathHelper.lerp(w, leftArm.yaw, normal[13]);
-			leftArm.roll = MathHelper.lerp(w, leftArm.roll, normal[14]);
+			body.xRot = Mth.lerp(w, body.xRot, normal[0]);
+			head.xRot = Mth.lerp(w, head.xRot, normal[1]);
+			head.yRot = Mth.lerp(w, head.yRot, normal[2]);
+			hat.copyFrom(head);
+			rightLeg.zRot = Mth.lerp(w, rightLeg.zRot, normal[3]);
+			leftLeg.zRot = Mth.lerp(w, leftLeg.zRot, normal[4]);
+			rightLeg.xRot = Mth.lerp(w, rightLeg.xRot, normal[5]);
+			leftLeg.xRot = Mth.lerp(w, leftLeg.xRot, normal[6]);
+			rightLeg.yRot = Mth.lerp(w, rightLeg.yRot, normal[7]);
+			leftLeg.yRot = Mth.lerp(w, leftLeg.yRot, normal[8]);
+			rightArm.xRot = Mth.lerp(w, rightArm.xRot, normal[9]);
+			rightArm.yRot = Mth.lerp(w, rightArm.yRot, normal[10]);
+			rightArm.zRot = Mth.lerp(w, rightArm.zRot, normal[11]);
+			leftArm.xRot = Mth.lerp(w, leftArm.xRot, normal[12]);
+			leftArm.yRot = Mth.lerp(w, leftArm.yRot, normal[13]);
+			leftArm.zRot = Mth.lerp(w, leftArm.zRot, normal[14]);
 		}
 	}
 
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$guitarPose(LivingEntity entity, float age) {
-		if (entity.handSwinging) phantom$played.put(entity, entity.age);
+		if (entity.swinging) phantom$played.put(entity, entity.tickCount);
 		Integer last = phantom$played.get(entity);
-		float play = last == null ? 0f : (entity.age - last < 50 ? 1f : Math.max(0f, 1f - (entity.age - last - 50) / 10f));
+		float play = last == null ? 0f : (entity.tickCount - last < 50 ? 1f : Math.max(0f, 1f - (entity.tickCount - last - 50) / 10f));
 		// Strumming hand: across the body to the strings
-		rightArm.pitch = -0.64f + play * 0.34f * MathHelper.sin(age * 1.8f);
-		rightArm.yaw = 0f;
-		rightArm.roll = -0.5f + play * 0.06f * MathHelper.cos(age * 1.8f);
+		rightArm.xRot = -0.64f + play * 0.34f * Mth.sin(age * 1.8f);
+		rightArm.yRot = 0f;
+		rightArm.zRot = -0.5f + play * 0.06f * Mth.cos(age * 1.8f);
 		// Fretting hand: out to the left, holding the neck, sliding along it while playing
-		leftArm.pitch = -0.85f + play * 0.05f * MathHelper.sin(age * 0.5f);
-		leftArm.yaw = 0f;
-		leftArm.roll = -0.91f + play * 0.07f * MathHelper.sin(age * 0.35f);
+		leftArm.xRot = -0.85f + play * 0.05f * Mth.sin(age * 0.5f);
+		leftArm.yRot = 0f;
+		leftArm.zRot = -0.91f + play * 0.07f * Mth.sin(age * 0.35f);
 		// Headbang to the beat
 		if (play > 0f) {
-			head.pitch += play * 0.22f * Math.abs(MathHelper.sin(age * 0.45f));
-			hat.copyTransform(head);
+			head.xRot += play * 0.22f * Math.abs(Mth.sin(age * 0.45f));
+			hat.copyFrom(head);
 		}
 	}
 
 	@org.spongepowered.asm.mixin.Unique
 	private void phantom$gliderPose(float age) {
-		float sway = MathHelper.sin(age * 0.08f);
-		float sway2 = MathHelper.cos(age * 0.11f);
+		float sway = Mth.sin(age * 0.08f);
+		float sway2 = Mth.cos(age * 0.11f);
 
 		// Body twisted sideways like a surfer, leaning slightly into the wind
 		float lean = 0.12f;
 		float twist = -0.40f;
-		body.pitch = lean;
-		body.yaw = twist;
-		float sin = MathHelper.sin(twist), cos = MathHelper.cos(twist);
-		float hipZ = MathHelper.sin(lean) * 12f;
+		body.xRot = lean;
+		body.yRot = twist;
+		float sin = Mth.sin(twist), cos = Mth.cos(twist);
+		float hipZ = Mth.sin(lean) * 12f;
 
 		// Shoulders and hips follow the twist so nothing comes apart
-		rightArm.pivotX = -cos * 5f;
-		rightArm.pivotZ = sin * 5f;
-		leftArm.pivotX = cos * 5f;
-		leftArm.pivotZ = -sin * 5f;
-		rightArm.pivotY = 2f;
-		leftArm.pivotY = 2f;
-		rightLeg.pivotZ = sin * 1.9f + hipZ;
-		leftLeg.pivotZ = -sin * 1.9f + hipZ;
-		rightLeg.pivotY = 11.9f;
-		leftLeg.pivotY = 11.9f;
+		rightArm.x = -cos * 5f;
+		rightArm.z = sin * 5f;
+		leftArm.x = cos * 5f;
+		leftArm.z = -sin * 5f;
+		rightArm.y = 2f;
+		leftArm.y = 2f;
+		rightLeg.z = sin * 1.9f + hipZ;
+		leftLeg.z = -sin * 1.9f + hipZ;
+		rightLeg.y = 11.9f;
+		leftLeg.y = 11.9f;
 
 		// Front foot forward, back foot back, knees bent
-		rightLeg.pitch = -0.50f;
-		rightLeg.yaw = twist + 0.15f;
-		rightLeg.roll = 0.12f;
-		leftLeg.pitch = 0.42f;
-		leftLeg.yaw = twist - 0.15f;
-		leftLeg.roll = -0.12f;
+		rightLeg.xRot = -0.50f;
+		rightLeg.yRot = twist + 0.15f;
+		rightLeg.zRot = 0.12f;
+		leftLeg.xRot = 0.42f;
+		leftLeg.yRot = twist - 0.15f;
+		leftLeg.zRot = -0.12f;
 
 		// Arms out wide for balance, swaying slowly
-		rightArm.pitch = -0.25f + sway * 0.08f;
-		rightArm.yaw = twist;
-		rightArm.roll = 1.15f + sway2 * 0.10f;
-		leftArm.pitch = 0.30f - sway * 0.08f;
-		leftArm.yaw = twist;
-		leftArm.roll = -1.05f - sway2 * 0.10f;
+		rightArm.xRot = -0.25f + sway * 0.08f;
+		rightArm.yRot = twist;
+		rightArm.zRot = 1.15f + sway2 * 0.10f;
+		leftArm.xRot = 0.30f - sway * 0.08f;
+		leftArm.yRot = twist;
+		leftArm.zRot = -1.05f - sway2 * 0.10f;
 	}
 }

@@ -1,9 +1,9 @@
 package com.phantompowers.network;
 
 import com.phantompowers.PhantomMod;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.FriendlyByteBuf;
+import com.phantompowers.compat.StreamCodec;
+import com.phantompowers.compat.CustomPacketPayload;
 
 /**
  * Server -> client: draw a shockwave.
@@ -11,12 +11,12 @@ import net.minecraft.network.packet.CustomPayload;
  * kind 1 = a ring rolling outward along the ground from (x,y,z).
  */
 public record ShockwavePayload(float x, float y, float z, float dx, float dy, float dz, float range, int color, int kind)
-		implements CustomPayload {
-	public static final CustomPayload.Id<ShockwavePayload> ID = new CustomPayload.Id<>(PhantomMod.id("shockwave"));
-	public static final PacketCodec<PacketByteBuf, ShockwavePayload> CODEC =
-			PacketCodec.<PacketByteBuf, ShockwavePayload>of(ShockwavePayload::write, ShockwavePayload::read);
+		implements CustomPacketPayload {
+	public static final CustomPacketPayload.Type<ShockwavePayload> ID = new CustomPacketPayload.Type<>(PhantomMod.id("shockwave"));
+	public static final StreamCodec<FriendlyByteBuf, ShockwavePayload> CODEC =
+			StreamCodec.<FriendlyByteBuf, ShockwavePayload>ofMember(ShockwavePayload::write, ShockwavePayload::read);
 
-	private void write(PacketByteBuf buf) {
+	private void write(FriendlyByteBuf buf) {
 		buf.writeFloat(x);
 		buf.writeFloat(y);
 		buf.writeFloat(z);
@@ -28,13 +28,13 @@ public record ShockwavePayload(float x, float y, float z, float dx, float dy, fl
 		buf.writeVarInt(kind);
 	}
 
-	private static ShockwavePayload read(PacketByteBuf buf) {
+	private static ShockwavePayload read(FriendlyByteBuf buf) {
 		return new ShockwavePayload(buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(), buf.readFloat(),
 				buf.readFloat(), buf.readFloat(), buf.readInt(), buf.readVarInt());
 	}
 
 	@Override
-	public Id<? extends CustomPayload> getId() {
+	public Type<? extends CustomPacketPayload> type() {
 		return ID;
 	}
 }

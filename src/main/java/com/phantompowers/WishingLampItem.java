@@ -1,107 +1,108 @@
 package com.phantompowers;
 
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.tooltip.TooltipType;
-import net.minecraft.particle.DustParticleEffect;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.util.TypedActionResult;
-import net.minecraft.world.World;
 import org.joml.Vector3f;
 
 import java.util.List;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 
 /** The Wishkeeper's lamp. Rub it (right-click) for a wish: usually a blessing... but genies are tricky. */
 public class WishingLampItem extends Item {
-	private static final DustParticleEffect GOLD = new DustParticleEffect(new Vector3f(1f, 0.82f, 0.25f), 1.2f);
+	private static final DustParticleOptions GOLD = new DustParticleOptions(new Vector3f(1f, 0.82f, 0.25f), 1.2f);
 
-	public WishingLampItem(Settings settings) {
+	public WishingLampItem(Properties settings) {
 		super(settings);
 	}
 
 	@Override
-	public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-		ItemStack stack = user.getStackInHand(hand);
-		if (world.isClient) return TypedActionResult.success(stack, true);
-		grantWish((ServerPlayerEntity) user, world.random.nextInt(100) < 20);
-		stack.damage(1, user, LivingEntity.getSlotForHand(hand));
-		user.getItemCooldownManager().set(this, 600);
-		return TypedActionResult.success(stack);
+	public InteractionResultHolder<ItemStack> use(Level world, Player user, InteractionHand hand) {
+		ItemStack stack = user.getItemInHand(hand);
+		if (world.isClientSide) return InteractionResultHolder.sidedSuccess(stack, true);
+		grantWish((ServerPlayer) user, world.random.nextInt(100) < 20);
+		stack.hurtAndBreak(1, user, ent -> ent.broadcastBreakEvent(hand));
+		user.getCooldowns().addCooldown(this, 600);
+		return InteractionResultHolder.success(stack);
 	}
 
 	/** Grants a random wish. {@code twisted} wishes go wrong in a funny way. */
-	public static void grantWish(ServerPlayerEntity p, boolean twisted) {
-		ServerWorld w = p.getServerWorld();
+	public static void grantWish(ServerPlayer p, boolean twisted) {
+		ServerLevel w = p.serverLevel();
 		var r = w.random;
 		String msg;
 		if (twisted) {
 			switch (r.nextInt(3)) {
 				case 0 -> {
 					msg = "You wished to fly... a little TOO high!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.LEVITATION, 60, 1));
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOW_FALLING, 200, 0));
+					p.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 60, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 200, 0));
 				}
 				case 1 -> {
 					msg = "You wished for a feast... now you're starving!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.HUNGER, 200, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.HUNGER, 200, 1));
 				}
 				default -> {
 					msg = "You wished for peace and quiet... and can't see a thing!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, 80, 0));
+					p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0));
 				}
 			}
 		} else {
 			switch (r.nextInt(6)) {
 				case 0 -> {
 					msg = "You wished to be strong!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, 1200, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 1200, 1));
 				}
 				case 1 -> {
 					msg = "You wished to be fast!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 1200, 1));
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 1200, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 1200, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.JUMP, 1200, 1));
 				}
 				case 2 -> {
 					msg = "You wished to be healed!";
 					p.setHealth(p.getMaxHealth());
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 400, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 400, 1));
 				}
 				case 3 -> {
 					msg = "You wished to be protected!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.RESISTANCE, 1200, 1));
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.ABSORPTION, 1200, 2));
+					p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 1200, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 1200, 2));
 				}
 				case 4 -> {
 					msg = "You wished to work faster!";
-					p.addStatusEffect(new StatusEffectInstance(StatusEffects.HASTE, 2400, 1));
+					p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 2400, 1));
 				}
 				default -> {
 					msg = "You wished for gold!";
-					p.giveItemStack(new ItemStack(net.minecraft.item.Items.GOLD_INGOT, 3 + r.nextInt(5)));
+					p.addItem(new ItemStack(net.minecraft.world.item.Items.GOLD_INGOT, 3 + r.nextInt(5)));
 				}
 			}
 		}
-		p.sendMessage(Text.literal("✨ " + msg).formatted(twisted ? Formatting.RED : Formatting.GOLD), true);
-		w.spawnParticles(GOLD, p.getX(), p.getY() + 1, p.getZ(), 50, 0.5, 0.9, 0.5, 0.05);
-		w.spawnParticles(ParticleTypes.WAX_OFF, p.getX(), p.getY() + 1, p.getZ(), 20, 0.5, 0.9, 0.5, 0.5);
-		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.BLOCK_AMETHYST_BLOCK_CHIME, SoundCategory.PLAYERS, 1.5f, twisted ? 0.6f : 1.4f);
-		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ENTITY_ILLUSIONER_CAST_SPELL, SoundCategory.PLAYERS, 0.7f, 1.5f);
+		p.displayClientMessage(Component.literal("✨ " + msg).withStyle(twisted ? ChatFormatting.RED : ChatFormatting.GOLD), true);
+		w.sendParticles(GOLD, p.getX(), p.getY() + 1, p.getZ(), 50, 0.5, 0.9, 0.5, 0.05);
+		w.sendParticles(ParticleTypes.WAX_OFF, p.getX(), p.getY() + 1, p.getZ(), 20, 0.5, 0.9, 0.5, 0.5);
+		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.5f, twisted ? 0.6f : 1.4f);
+		w.playSound(null, p.getX(), p.getY(), p.getZ(), SoundEvents.ILLUSIONER_CAST_SPELL, SoundSource.PLAYERS, 0.7f, 1.5f);
 	}
 
 	@Override
-	public void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip, TooltipType type) {
-		tooltip.add(Text.literal("Right-click to make a wish (30s recharge)").formatted(Formatting.GOLD));
-		tooltip.add(Text.literal("Usually a blessing... genies can be tricky").formatted(Formatting.DARK_GRAY));
+	public void appendHoverText(ItemStack stack, @javax.annotation.Nullable net.minecraft.world.level.Level context, List<Component> tooltip, TooltipFlag type) {
+		tooltip.add(Component.literal("Right-click to make a wish (30s recharge)").withStyle(ChatFormatting.GOLD));
+		tooltip.add(Component.literal("Usually a blessing... genies can be tricky").withStyle(ChatFormatting.DARK_GRAY));
 	}
 }

@@ -1,27 +1,26 @@
 package com.phantompowers.client;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.phantompowers.GhostFlags;
 import com.phantompowers.HunterPaint;
 import com.phantompowers.PhantomMod;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.Identifier;
-
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Repainted textures for hunter gear worn or placed in the world (the suit and the Hover Glider): the dark armour
  * plating takes on the paint colour, keeping its shading, while the white trim, visor and glowing bits stay as they are.
  */
 public final class PaintTextures {
-	private static final Map<String, Identifier> CACHE = new HashMap<>();
-	private static final Map<Identifier, NativeImage> BASES = new HashMap<>();
+	private static final Map<String, ResourceLocation> CACHE = new HashMap<>();
+	private static final Map<ResourceLocation, NativeImage> BASES = new HashMap<>();
 	private static int counter;
 
 	private PaintTextures() {}
@@ -30,16 +29,16 @@ public final class PaintTextures {
 		GhostFlags.suitSkin = PaintTextures::suitSkin;
 	}
 
-	private static Identifier suitSkin(PlayerEntity p) {
-		ItemStack pack = p.getEquippedStack(EquipmentSlot.CHEST);
+	private static ResourceLocation suitSkin(Player p) {
+		ItemStack pack = p.getItemBySlot(EquipmentSlot.CHEST);
 		int paint = HunterPaint.paint(pack);
 		return paint < 0 ? GhostFlags.SUIT_SKIN : painted(GhostFlags.SUIT_SKIN, paint);
 	}
 
 	/** The base texture with its dark, unsaturated parts repainted in the given colour. */
-	public static Identifier painted(Identifier base, int color) {
+	public static ResourceLocation painted(ResourceLocation base, int color) {
 		String key = base + "#" + Integer.toHexString(color);
-		Identifier id = CACHE.get(key);
+		ResourceLocation id = CACHE.get(key);
 		if (id != null) return id;
 		NativeImage src = load(base);
 		if (src == null) return base;
@@ -47,7 +46,7 @@ public final class PaintTextures {
 		int pr = (color >> 16) & 255, pg = (color >> 8) & 255, pb = color & 255;
 		for (int y = 0; y < src.getHeight(); y++) {
 			for (int x = 0; x < src.getWidth(); x++) {
-				int abgr = src.getColor(x, y);
+				int abgr = src.getPixelRGBA(x, y);
 				int a = abgr >>> 24, r = abgr & 255, g = (abgr >> 8) & 255, b = (abgr >> 16) & 255;
 				int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
 				float sat = max == 0 ? 0 : (max - min) / (float) max;
@@ -58,23 +57,23 @@ public final class PaintTextures {
 					g = Math.min(255, (int) (pg * k));
 					b = Math.min(255, (int) (pb * k));
 				}
-				out.setColor(x, y, (a << 24) | (b << 16) | (g << 8) | r);
+				out.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
 			}
 		}
 		id = PhantomMod.id("dynamic/paint_" + counter++);
-		MinecraftClient.getInstance().getTextureManager().registerTexture(id, new NativeImageBackedTexture(out));
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(out));
 		if (CACHE.size() > 48) {
-			for (Identifier old : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(old);
+			for (ResourceLocation old : CACHE.values()) Minecraft.getInstance().getTextureManager().release(old);
 			CACHE.clear();
 		}
 		CACHE.put(key, id);
 		return id;
 	}
 
-	private static NativeImage load(Identifier base) {
+	private static NativeImage load(ResourceLocation base) {
 		NativeImage img = BASES.get(base);
 		if (img != null) return img;
-		try (InputStream in = MinecraftClient.getInstance().getResourceManager().getResource(base).orElseThrow().getInputStream()) {
+		try (InputStream in = Minecraft.getInstance().getResourceManager().getResource(base).orElseThrow().open()) {
 			img = NativeImage.read(in);
 			BASES.put(base, img);
 			return img;
@@ -84,7 +83,7 @@ public final class PaintTextures {
 	}
 
 	public static void clear() {
-		for (Identifier id : CACHE.values()) MinecraftClient.getInstance().getTextureManager().destroyTexture(id);
+		for (ResourceLocation id : CACHE.values()) Minecraft.getInstance().getTextureManager().release(id);
 		CACHE.clear();
 	}
 }

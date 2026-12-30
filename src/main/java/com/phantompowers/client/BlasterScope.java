@@ -1,15 +1,15 @@
 package com.phantompowers.client;
 
 import com.phantompowers.ModItems;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.RenderTickCounter;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.Vec3d;
+import com.phantompowers.compat.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Ghost Blaster scope: hold sneak with the blaster to zoom in and see a green targeting reticle. */
 public final class BlasterScope {
@@ -17,15 +17,15 @@ public final class BlasterScope {
 
 	private BlasterScope() {}
 
-	public static boolean wantsScope(PlayerEntity p) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		return p != null && p == mc.player && p.isSneaking() && p.getMainHandStack().isOf(ModItems.GHOST_BLASTER)
-				&& mc.options.getPerspective().isFirstPerson() && mc.currentScreen == null;
+	public static boolean wantsScope(Player p) {
+		Minecraft mc = Minecraft.getInstance();
+		return p != null && p == mc.player && p.isShiftKeyDown() && p.getMainHandItem().is(ModItems.GHOST_BLASTER)
+				&& mc.options.getCameraType().isFirstPerson() && mc.screen == null;
 	}
 
-	public static void tick(MinecraftClient mc) {
+	public static void tick(Minecraft mc) {
 		boolean on = wantsScope(mc.player);
-		zoom = MathHelper.clamp(zoom + (on ? 0.25f : -0.34f), 0f, 1f);
+		zoom = Mth.clamp(zoom + (on ? 0.25f : -0.34f), 0f, 1f);
 	}
 
 	/** How much the field of view shrinks (1 = normal, 0.25 = 4x zoom). */
@@ -37,10 +37,10 @@ public final class BlasterScope {
 		return zoom > 0.6f;
 	}
 
-	public static void render(DrawContext ctx, RenderTickCounter counter) {
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (zoom <= 0.05f || mc.player == null || mc.options.hudHidden) return;
-		int w = ctx.getScaledWindowWidth(), h = ctx.getScaledWindowHeight();
+	public static void render(GuiGraphics ctx, DeltaTracker counter) {
+		Minecraft mc = Minecraft.getInstance();
+		if (zoom <= 0.05f || mc.player == null || mc.options.hideGui) return;
+		int w = ctx.guiWidth(), h = ctx.guiHeight();
 		int cx = w / 2, cy = h / 2;
 		int r = (int) (Math.min(w, h) * 0.42f);
 		int a = (int) (zoom * 255) << 24;
@@ -89,16 +89,16 @@ public final class BlasterScope {
 		ctx.fill(cx + b, cy + b - 3, cx + b + 1, cy + b + 1, green);
 		// Readout: range to what you're aiming at, and its name if it's a creature
 		if (zoom > 0.6f && mc.cameraEntity != null) {
-			HitResult hit = mc.cameraEntity.raycast(96, counter.getTickDelta(true), false);
-			Vec3d eye = mc.cameraEntity.getCameraPosVec(counter.getTickDelta(true));
-			String range = hit.getType() == HitResult.Type.MISS ? "---" : String.format("%.1fm", hit.getPos().distanceTo(eye));
-			Entity target = mc.targetedEntity;
-			if (mc.crosshairTarget instanceof EntityHitResult eh) target = eh.getEntity();
-			ctx.drawTextWithShadow(mc.textRenderer, "RNG " + range, cx + 14, cy + 6, 0xFF66FF99);
+			HitResult hit = mc.cameraEntity.pick(96, counter.getGameTimeDeltaPartialTick(true), false);
+			Vec3 eye = mc.cameraEntity.getEyePosition(counter.getGameTimeDeltaPartialTick(true));
+			String range = hit.getType() == HitResult.Type.MISS ? "---" : String.format("%.1fm", hit.getLocation().distanceTo(eye));
+			Entity target = mc.crosshairPickEntity;
+			if (mc.hitResult instanceof EntityHitResult eh) target = eh.getEntity();
+			ctx.drawString(mc.font, "RNG " + range, cx + 14, cy + 6, 0xFF66FF99);
 			if (target != null) {
-				ctx.drawTextWithShadow(mc.textRenderer, target.getName().getString().toUpperCase(), cx + 14, cy - 14, 0xFFFF5555);
+				ctx.drawString(mc.font, target.getName().getString().toUpperCase(), cx + 14, cy - 14, 0xFFFF5555);
 			}
-			ctx.drawTextWithShadow(mc.textRenderer, "ZOOM x4", cx - r + 14, cy + r - 22, 0xAA66FF99);
+			ctx.drawString(mc.font, "ZOOM x4", cx - r + 14, cy + r - 22, 0xAA66FF99);
 		}
 	}
 }

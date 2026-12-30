@@ -1,86 +1,89 @@
 package com.phantompowers.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.GameOptions;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.CameraType;
+import com.phantompowers.compat.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Cutscenes (hold V to transform, hold U to suit up, or hold the wail too long): camera turns to face you, movie bars, a shout. */
 public final class ClientCutscene {
 	private static boolean active;
-	private static Perspective previous;
+	private static CameraType previous;
 	private static int shown;
-	private static net.minecraft.util.math.Vec3d anchor;
+	private static net.minecraft.world.phys.Vec3 anchor;
 	private static float baseYaw;
 
 	private ClientCutscene() {}
 
-	public static void tick(MinecraftClient mc) {
+	public static void tick(Minecraft mc) {
 		boolean running = ClientGhost.cutscene > 0 && mc.player != null;
-		GameOptions o = mc.options;
+		Options o = mc.options;
 		if (running && !active) {
 			active = true;
 			shown = 0;
-			previous = o.getPerspective();
-			o.setPerspective(Perspective.THIRD_PERSON_BACK);
-			anchor = mc.player.getPos();
+			previous = o.getCameraType();
+			o.setCameraType(CameraType.THIRD_PERSON_BACK);
+			anchor = mc.player.position();
 			int k = ClientGhost.cutsceneKind;
-			baseYaw = k == 3 || k == 4 || k == 6 ? mc.player.getYaw() : mc.player.getBodyYaw();
+			baseYaw = k == 3 || k == 4 || k == 6 ? mc.player.getYRot() : mc.player.getVisualRotationYInDegrees();
 		}
 		if (running) {
 			shown++;
 			holdStill(mc);
-			o.forwardKey.setPressed(false);
-			o.backKey.setPressed(false);
-			o.leftKey.setPressed(false);
-			o.rightKey.setPressed(false);
-			o.jumpKey.setPressed(false);
-			o.sneakKey.setPressed(false);
+			o.keyUp.setDown(false);
+			o.keyDown.setDown(false);
+			o.keyLeft.setDown(false);
+			o.keyRight.setDown(false);
+			o.keyJump.setDown(false);
+			o.keyShift.setDown(false);
 		} else if (active) {
 			reset(mc);
 		}
 	}
 
-	public static void reset(MinecraftClient mc) {
-		if (active && previous != null && mc.options != null) mc.options.setPerspective(previous);
+	public static void reset(Minecraft mc) {
+		if (active && previous != null && mc.options != null) mc.options.setCameraType(previous);
 		active = false;
 		previous = null;
 		anchor = null;
 	}
 
 	/** Float smoothly in place on our side (no rubber-banding from the server). */
-	private static void holdStill(MinecraftClient mc) {
+	private static void holdStill(Minecraft mc) {
 		if (anchor == null) return;
 		if (ClientGhost.cutsceneKind == 3) {
 			// the prototype portal: lean in, then get blown backwards with a little hop
 			int el = Math.max(0, com.phantompowers.DarkPowers.PORTAL_TICKS - ClientGhost.cutscene);
-			var back = net.minecraft.util.math.Vec3d.fromPolar(0, baseYaw).multiply(-1);
-			var want = anchor.add(back.multiply(com.phantompowers.DarkPowers.portalKnock(el))).add(0, com.phantompowers.DarkPowers.portalLift(el), 0);
+			var back = net.minecraft.world.phys.Vec3.directionFromRotation(0, baseYaw).scale(-1);
+			var want = anchor.add(back.scale(com.phantompowers.DarkPowers.portalKnock(el))).add(0, com.phantompowers.DarkPowers.portalLift(el), 0);
 			var p = mc.player;
-			var next = p.getPos().lerp(want, 0.7);
-			p.setVelocity(0, 0, 0);
-			p.setPosition(next.x, next.y, next.z);
-			p.setYaw(baseYaw);
+			var next = p.position().lerp(want, 0.7);
+			p.setDeltaMovement(0, 0, 0);
+			p.setPos(next.x, next.y, next.z);
+			p.setYRot(baseYaw);
 			p.fallDistance = 0;
 			return;
 		}
 		var pl = mc.player;
-		var look0 = net.minecraft.util.math.Vec3d.fromPolar(0, baseYaw);
+		var look0 = net.minecraft.world.phys.Vec3.directionFromRotation(0, baseYaw);
 		if (ClientGhost.cutsceneKind == 4) {
 			// Dark Tornado: fly round and round the spot in front of you
 			int el = Math.max(0, com.phantompowers.DarkPowers.SPIN_TICKS - ClientGhost.cutscene);
-			var center = anchor.add(look0.multiply(com.phantompowers.DarkPowers.SPIN_RADIUS));
+			var center = anchor.add(look0.scale(com.phantompowers.DarkPowers.SPIN_RADIUS));
 			var want = com.phantompowers.DarkPowers.spinPos(center, el);
-			var next = pl.getPos().lerp(want, 0.6);
-			pl.setVelocity(0, 0, 0);
-			pl.setPosition(next.x, next.y, next.z);
+			var next = pl.position().lerp(want, 0.6);
+			pl.setDeltaMovement(0, 0, 0);
+			pl.setPos(next.x, next.y, next.z);
 			// face along the circle
 			var tangent = com.phantompowers.DarkPowers.spinPos(center, el + 1).subtract(want);
 			float face = (float) Math.toDegrees(Math.atan2(-tangent.x, tangent.z));
-			pl.setYaw(face);
-			pl.setBodyYaw(face);
-			pl.setHeadYaw(face);
+			pl.setYRot(face);
+			pl.setYBodyRot(face);
+			pl.setYHeadRot(face);
 			pl.fallDistance = 0;
 			return;
 		}
@@ -89,9 +92,9 @@ public final class ClientCutscene {
 			int total = kk == 9 ? com.phantompowers.Cutscenes.HERO_OFF_TICKS : kk == 10 ? com.phantompowers.Cutscenes.DARK_OFF_TICKS : com.phantompowers.Cutscenes.SUIT_OFF_TICKS;
 			int el = Math.max(0, total - ClientGhost.cutscene);
 			double lift = kk == 9 ? com.phantompowers.Cutscenes.heroOffLift(el) : kk == 10 ? com.phantompowers.Cutscenes.darkOffLift(el) : 0;
-			var next = pl.getPos().lerp(anchor.add(0, lift, 0), 0.5);
-			pl.setVelocity(0, 0, 0);
-			pl.setPosition(next.x, next.y, next.z);
+			var next = pl.position().lerp(anchor.add(0, lift, 0), 0.5);
+			pl.setDeltaMovement(0, 0, 0);
+			pl.setPos(next.x, next.y, next.z);
 			pl.fallDistance = 0;
 			return;
 		}
@@ -99,9 +102,9 @@ public final class ClientCutscene {
 			boolean hero = ClientGhost.cutsceneKind == 7;
 			int el = Math.max(0, (hero ? com.phantompowers.Cutscenes.HERO_TICKS : com.phantompowers.Cutscenes.SUIT_TICKS) - ClientGhost.cutscene);
 			var want = hero ? anchor.add(0, com.phantompowers.Cutscenes.heroLift(el), 0) : anchor;
-			var next = pl.getPos().lerp(want, 0.5);
-			pl.setVelocity(0, 0, 0);
-			pl.setPosition(next.x, next.y, next.z);
+			var next = pl.position().lerp(want, 0.5);
+			pl.setDeltaMovement(0, 0, 0);
+			pl.setPos(next.x, next.y, next.z);
 			pl.fallDistance = 0;
 			return;
 		}
@@ -114,10 +117,10 @@ public final class ClientCutscene {
 				return;
 			}
 			var want = dark ? anchor.add(0, com.phantompowers.Cutscenes.darkLift(el), 0)
-					: anchor.add(look0.multiply(com.phantompowers.Cutscenes.originForward(el))).add(0, com.phantompowers.Cutscenes.originLift(el), 0);
-			var next = pl.getPos().lerp(want, 0.5);
-			pl.setVelocity(0, 0, 0);
-			pl.setPosition(next.x, next.y, next.z);
+					: anchor.add(look0.scale(com.phantompowers.Cutscenes.originForward(el))).add(0, com.phantompowers.Cutscenes.originLift(el), 0);
+			var next = pl.position().lerp(want, 0.5);
+			pl.setDeltaMovement(0, 0, 0);
+			pl.setPos(next.x, next.y, next.z);
 			pl.fallDistance = 0;
 			return;
 		}
@@ -131,10 +134,10 @@ public final class ClientCutscene {
 		}
 		var p = mc.player;
 		var want = anchor.add(0, lift, 0);
-		var now = p.getPos();
+		var now = p.position();
 		var next = now.lerp(want, 0.35);
-		p.setVelocity(0, 0, 0);
-		p.setPosition(next.x, next.y, next.z);
+		p.setDeltaMovement(0, 0, 0);
+		p.setPos(next.x, next.y, next.z);
 		p.fallDistance = 0;
 	}
 
@@ -142,9 +145,9 @@ public final class ClientCutscene {
 	 * Where the cutscene camera sits: in front of you and a little to the side, slowly circling,
 	 * framing your whole body. Pulled in if a wall is in the way. Returns {x, y, z, yaw, pitch} or null.
 	 */
-	public static float[] cameraShot(net.minecraft.entity.Entity e, float partial) {
+	public static float[] cameraShot(net.minecraft.world.entity.Entity e, float partial) {
 		if (!active || e == null) return null;
-		MinecraftClient mc = MinecraftClient.getInstance();
+		Minecraft mc = Minecraft.getInstance();
 		if (e != mc.player) return null;
 		float t = shown + partial;
 		if (ClientGhost.cutsceneKind == 3) return portalShot(mc, e, t, partial);
@@ -160,16 +163,16 @@ public final class ClientCutscene {
 		// Start facing you, then drift around to a three-quarter angle
 		double orbit = Math.toRadians(baseYaw + (wail ? 25 : 35) * Math.sin(t * 0.035) - 20);
 		double dist = wail ? 5.2 : 3.6 + 0.4 * Math.min(1f, t / 30f);
-		var pos = e.getLerpedPos(partial);
-		var target = pos.add(0, e.getHeight() * 0.55, 0);
+		var pos = e.getPosition(partial);
+		var target = pos.add(0, e.getBbHeight() * 0.55, 0);
 		double camY = target.y + (wail ? 0.6 : 0.15);
-		var from = new net.minecraft.util.math.Vec3d(target.x - Math.sin(orbit) * dist, camY, target.z + Math.cos(orbit) * dist);
+		var from = new net.minecraft.world.phys.Vec3(target.x - Math.sin(orbit) * dist, camY, target.z + Math.cos(orbit) * dist);
 		// Don't put the camera inside a wall
-		var hit = mc.world.raycast(new net.minecraft.world.RaycastContext(target, from,
-				net.minecraft.world.RaycastContext.ShapeType.VISUAL, net.minecraft.world.RaycastContext.FluidHandling.NONE, e));
-		if (hit.getType() != net.minecraft.util.hit.HitResult.Type.MISS) {
+		var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(target, from,
+				net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+		if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
 			var back = from.subtract(target).normalize();
-			from = hit.getPos().subtract(back.multiply(0.3));
+			from = hit.getLocation().subtract(back.scale(0.3));
 		}
 		var d = target.subtract(from);
 		float yaw = (float) (Math.toDegrees(Math.atan2(d.z, d.x)) - 90.0);
@@ -177,12 +180,12 @@ public final class ClientCutscene {
 		return new float[]{(float) from.x, (float) from.y, (float) from.z, yaw, pitch};
 	}
 
-	private static float[] aim(MinecraftClient mc, net.minecraft.entity.Entity e, net.minecraft.util.math.Vec3d from, net.minecraft.util.math.Vec3d target) {
-		var hit = mc.world.raycast(new net.minecraft.world.RaycastContext(target, from,
-				net.minecraft.world.RaycastContext.ShapeType.VISUAL, net.minecraft.world.RaycastContext.FluidHandling.NONE, e));
-		if (hit.getType() != net.minecraft.util.hit.HitResult.Type.MISS) {
+	private static float[] aim(Minecraft mc, net.minecraft.world.entity.Entity e, net.minecraft.world.phys.Vec3 from, net.minecraft.world.phys.Vec3 target) {
+		var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(target, from,
+				net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+		if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
 			var back = from.subtract(target).normalize();
-			from = hit.getPos().subtract(back.multiply(0.3));
+			from = hit.getLocation().subtract(back.scale(0.3));
 		}
 		var d = target.subtract(from);
 		float yaw = (float) (Math.toDegrees(Math.atan2(d.z, d.x)) - 90.0);
@@ -191,39 +194,39 @@ public final class ClientCutscene {
 	}
 
 	/** Dark Tornado: a high wide shot of you circling and the twister rising in the middle. */
-	private static float[] spinShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var look = net.minecraft.util.math.Vec3d.fromPolar(0, baseYaw);
-		var center = anchor.add(look.multiply(com.phantompowers.DarkPowers.SPIN_RADIUS));
+	private static float[] spinShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var look = net.minecraft.world.phys.Vec3.directionFromRotation(0, baseYaw);
+		var center = anchor.add(look.scale(com.phantompowers.DarkPowers.SPIN_RADIUS));
 		double back = 9 + t * 0.03;
-		var from = center.add(look.multiply(-back)).add(0, 4.5 + t * 0.02, 0);
+		var from = center.add(look.scale(-back)).add(0, 4.5 + t * 0.02, 0);
 		var target = center.add(0, 2.2 + t * 0.03, 0);
 		return aim(mc, e, from, target);
 	}
 
 	/** The evil transformation: a low-angle shot slowly orbiting up and around you (pure aura farming). */
-	private static float[] darkShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var pos = e.getLerpedPos(partial);
+	private static float[] darkShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var pos = e.getPosition(partial);
 		double ang = Math.toRadians(baseYaw + 180 - 50 + t * 1.1);
 		double dist = 4.4 - 1.4 * smooth(Math.min(1f, t / 70f));
 		double low = -0.4 + 0.9 * smooth(Math.min(1f, t / 80f));
 		var target = pos.add(0, 1.1, 0);
-		var from = new net.minecraft.util.math.Vec3d(target.x - Math.sin(ang) * dist, pos.y + 0.3 + low, target.z + Math.cos(ang) * dist);
+		var from = new net.minecraft.world.phys.Vec3(target.x - Math.sin(ang) * dist, pos.y + 0.3 + low, target.z + Math.cos(ang) * dist);
 		float shake = t > com.phantompowers.Cutscenes.DARK_CHANGE && t < com.phantompowers.Cutscenes.DARK_CHANGE + 10 ? 0.15f : 0f;
 		from = from.add(Math.sin(t * 3.7) * shake, Math.cos(t * 4.1) * shake, 0);
 		return aim(mc, e, from, target);
 	}
 
 	/** The origin story: looking into the portal at you as it surges, then you get blown out toward the camera. */
-	private static float[] originShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var look = net.minecraft.util.math.Vec3d.fromPolar(0, baseYaw);
-		var side = new net.minecraft.util.math.Vec3d(-look.z, 0, look.x);
-		var pos = e.getLerpedPos(partial);
+	private static float[] originShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var look = net.minecraft.world.phys.Vec3.directionFromRotation(0, baseYaw);
+		var side = new net.minecraft.world.phys.Vec3(-look.z, 0, look.x);
+		var pos = e.getPosition(partial);
 		var target = pos.add(0, 1.2, 0);
 		float blast = com.phantompowers.Cutscenes.ORIGIN_BLAST;
 		double dist = 5.2 - 1.6 * smooth(Math.min(1f, t / blast));
-		var front = anchor.add(look.multiply(dist)).add(side.multiply(0.8)).add(0, 1.3, 0);
+		var front = anchor.add(look.scale(dist)).add(side.scale(0.8)).add(0, 1.3, 0);
 		float later = smooth(clamp01((t - blast - 8) / 20f));
-		var side2 = anchor.add(look.multiply(4.0)).add(side.multiply(3.5)).add(0, 1.6, 0);
+		var side2 = anchor.add(look.scale(4.0)).add(side.scale(3.5)).add(0, 1.6, 0);
 		var from = front.lerp(side2, later);
 		float shake = t > blast - 30 && t < blast + 12 ? (t < blast ? 0.05f : 0.2f * Math.max(0f, 1f - (t - blast) / 12f)) : 0f;
 		from = from.add(Math.sin(t * 3.7) * shake, Math.cos(t * 4.3) * shake, Math.sin(t * 5.1) * shake);
@@ -231,40 +234,40 @@ public final class ClientCutscene {
 	}
 
 	/** The hero's transformation: starts low at your feet looking up, slowly rises and circles round to face you. */
-	private static float[] heroShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var pos = e.getLerpedPos(partial);
+	private static float[] heroShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var pos = e.getPosition(partial);
 		float change = com.phantompowers.Cutscenes.HERO_CHANGE;
 		double ang = Math.toRadians(baseYaw + 140 - 140 * smooth(Math.min(1f, t / change)) + 18 * Math.sin(t * 0.03));
 		double dist = 4.2 - 1.2 * smooth(Math.min(1f, t / change)) + 1.2 * smooth(clamp01((t - change) / 10f));
 		double camY = pos.y + 0.2 + 1.3 * smooth(Math.min(1f, t / change));
 		var target = pos.add(0, 1.1, 0);
-		var from = new net.minecraft.util.math.Vec3d(target.x - Math.sin(ang) * dist, camY, target.z + Math.cos(ang) * dist);
+		var from = new net.minecraft.world.phys.Vec3(target.x - Math.sin(ang) * dist, camY, target.z + Math.cos(ang) * dist);
 		float shake = t > change && t < change + 8 ? 0.1f : 0f;
 		from = from.add(Math.sin(t * 3.7) * shake, Math.cos(t * 4.1) * shake, 0);
 		return aim(mc, e, from, target);
 	}
 
 	/** Suiting up: behind you watching the pack come alive, then sweeping round to the front as the plates lock on. */
-	private static float[] suitShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var pos = e.getLerpedPos(partial);
+	private static float[] suitShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var pos = e.getPosition(partial);
 		float plates = com.phantompowers.Cutscenes.SUIT_PLATES, done = com.phantompowers.Cutscenes.SUIT_DONE;
 		float k = smooth(clamp01((t - plates) / (done - plates)));
 		double ang = Math.toRadians(baseYaw + 180 * k);        // 0 = behind you, 180 = in front
 		double dist = 2.6 + 0.9 * k;
 		var target = pos.add(0, 1.2 - 0.3 * (1 - k), 0);
 		double camY = pos.y + 1.5 - 0.3 * k + 0.4 * smooth(clamp01((t - done) / 10f));
-		var from = new net.minecraft.util.math.Vec3d(target.x + Math.sin(ang) * dist, camY, target.z - Math.cos(ang) * dist);
+		var from = new net.minecraft.world.phys.Vec3(target.x + Math.sin(ang) * dist, camY, target.z - Math.cos(ang) * dist);
 		return aim(mc, e, from, target);
 	}
 
 	/** Changing back: a slow arc from one side round to the front, easing out as you settle. */
-	private static float[] offShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial, double startDeg, double dist, double height, double pullOut) {
-		var pos = e.getLerpedPos(partial);
+	private static float[] offShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial, double startDeg, double dist, double height, double pullOut) {
+		var pos = e.getPosition(partial);
 		float k = smooth(Math.min(1f, t / 60f));
 		double ang = Math.toRadians(baseYaw + startDeg * (1 - k) + 25 * Math.sin(t * 0.02));
 		double d = dist + pullOut * k;
 		var target = pos.add(0, 1.15, 0);
-		var from = new net.minecraft.util.math.Vec3d(target.x - Math.sin(ang) * d, pos.y + 0.6 + height * k + (ClientGhost.cutsceneKind == 10 ? 0.2 : 0.4), target.z + Math.cos(ang) * d);
+		var from = new net.minecraft.world.phys.Vec3(target.x - Math.sin(ang) * d, pos.y + 0.6 + height * k + (ClientGhost.cutsceneKind == 10 ? 0.2 : 0.4), target.z + Math.cos(ang) * d);
 		if (ClientGhost.cutsceneKind == 10) {
 			float el = t;
 			float sh = el > com.phantompowers.Cutscenes.DARK_OFF_CHANGE - 4 && el < com.phantompowers.Cutscenes.DARK_OFF_CHANGE + 8 ? 0.14f : 0.02f;
@@ -273,40 +276,40 @@ public final class ClientCutscene {
 		return aim(mc, e, from, target);
 	}
 
-	public static float offTime(net.minecraft.entity.Entity e, float partial, int kind) {
-		if (!active || ClientGhost.cutsceneKind != kind || e != MinecraftClient.getInstance().player) return -1f;
+	public static float offTime(net.minecraft.world.entity.Entity e, float partial, int kind) {
+		if (!active || ClientGhost.cutsceneKind != kind || e != Minecraft.getInstance().player) return -1f;
 		int total = kind == 9 ? com.phantompowers.Cutscenes.HERO_OFF_TICKS : kind == 10 ? com.phantompowers.Cutscenes.DARK_OFF_TICKS : com.phantompowers.Cutscenes.SUIT_OFF_TICKS;
 		return total - ClientGhost.cutscene + partial;
 	}
 
-	public static float heroTime(net.minecraft.entity.Entity e, float partial) {
-		if (!active || ClientGhost.cutsceneKind != 7 || e != MinecraftClient.getInstance().player) return -1f;
+	public static float heroTime(net.minecraft.world.entity.Entity e, float partial) {
+		if (!active || ClientGhost.cutsceneKind != 7 || e != Minecraft.getInstance().player) return -1f;
 		return com.phantompowers.Cutscenes.HERO_TICKS - ClientGhost.cutscene + partial;
 	}
 
-	public static float suitTime(net.minecraft.entity.Entity e, float partial) {
-		if (!active || ClientGhost.cutsceneKind != 8 || e != MinecraftClient.getInstance().player) return -1f;
+	public static float suitTime(net.minecraft.world.entity.Entity e, float partial) {
+		if (!active || ClientGhost.cutsceneKind != 8 || e != Minecraft.getInstance().player) return -1f;
 		return com.phantompowers.Cutscenes.SUIT_TICKS - ClientGhost.cutscene + partial;
 	}
 
 	/** Elapsed ticks of the evil transformation / origin cutscene for this player (yourself only), or -1. */
-	public static float darkTime(net.minecraft.entity.Entity e, float partial) {
-		if (!active || ClientGhost.cutsceneKind != 5 || e != MinecraftClient.getInstance().player) return -1f;
+	public static float darkTime(net.minecraft.world.entity.Entity e, float partial) {
+		if (!active || ClientGhost.cutsceneKind != 5 || e != Minecraft.getInstance().player) return -1f;
 		return com.phantompowers.Cutscenes.DARK_TICKS - ClientGhost.cutscene + partial;
 	}
 
-	public static float originTime(net.minecraft.entity.Entity e, float partial) {
-		if (!active || ClientGhost.cutsceneKind != 6 || e != MinecraftClient.getInstance().player) return -1f;
+	public static float originTime(net.minecraft.world.entity.Entity e, float partial) {
+		if (!active || ClientGhost.cutsceneKind != 6 || e != Minecraft.getInstance().player) return -1f;
 		return com.phantompowers.Cutscenes.ORIGIN_TICKS - ClientGhost.cutscene + partial;
 	}
 
-	public static boolean spinning(net.minecraft.entity.Entity e) {
-		return active && ClientGhost.cutsceneKind == 4 && e == MinecraftClient.getInstance().player;
+	public static boolean spinning(net.minecraft.world.entity.Entity e) {
+		return active && ClientGhost.cutsceneKind == 4 && e == Minecraft.getInstance().player;
 	}
 
 	/** How far into the prototype portal cutscene this player is (only known for yourself), or -1. */
-	public static float portalTime(net.minecraft.entity.Entity e, float partial) {
-		if (!active || ClientGhost.cutsceneKind != 3 || e != MinecraftClient.getInstance().player) return -1f;
+	public static float portalTime(net.minecraft.world.entity.Entity e, float partial) {
+		if (!active || ClientGhost.cutsceneKind != 3 || e != Minecraft.getInstance().player) return -1f;
 		return com.phantompowers.DarkPowers.PORTAL_TICKS - ClientGhost.cutscene + partial;
 	}
 
@@ -314,33 +317,33 @@ public final class ClientCutscene {
 	 * Portal cutscene camera: a side-on shot of you and the humming portal, slowly pushing in; a tight shot of your face
 	 * just before it fires; then a shaking wide shot as it blasts you backwards.
 	 */
-	private static float[] portalShot(MinecraftClient mc, net.minecraft.entity.Entity e, float t, float partial) {
-		var look = net.minecraft.util.math.Vec3d.fromPolar(0, baseYaw);
-		var side = new net.minecraft.util.math.Vec3d(-look.z, 0, look.x);
-		var pos = e.getLerpedPos(partial);
-		var head = pos.add(0, e.getStandingEyeHeight(), 0);
-		var portal = anchor.add(look.multiply(2.3)).add(0, 0.6, 0);
+	private static float[] portalShot(Minecraft mc, net.minecraft.world.entity.Entity e, float t, float partial) {
+		var look = net.minecraft.world.phys.Vec3.directionFromRotation(0, baseYaw);
+		var side = new net.minecraft.world.phys.Vec3(-look.z, 0, look.x);
+		var pos = e.getPosition(partial);
+		var head = pos.add(0, e.getEyeHeight(), 0);
+		var portal = anchor.add(look.scale(2.3)).add(0, 0.6, 0);
 		float blast = com.phantompowers.DarkPowers.PORTAL_BLAST;
 		// three shots, blended smoothly into each other
 		var midA = head.add(0, -0.4, 0).lerp(portal, 0.5);
 		double dolly = 4.8 - 1.2 * smooth(Math.min(1f, t / (blast - 10)));
-		var fromA = midA.add(side.multiply(dolly)).add(look.multiply(-0.8)).add(0, 0.7, 0);
-		var fromB = head.add(look.multiply(1.5)).add(side.multiply(0.9)).add(0, 0.1, 0);
+		var fromA = midA.add(side.scale(dolly)).add(look.scale(-0.8)).add(0, 0.7, 0);
+		var fromB = head.add(look.scale(1.5)).add(side.scale(0.9)).add(0, 0.1, 0);
 		float kc = smooth(Math.min(1f, Math.max(0f, (t - blast) / 12f)));
 		var midC = head.add(0, -0.5, 0).lerp(portal, 0.35);
-		var fromC = midC.add(side.multiply(3.2 + 1.6 * kc)).add(look.multiply(-1.2 * kc)).add(0, 0.6 + 0.4 * kc, 0);
+		var fromC = midC.add(side.scale(3.2 + 1.6 * kc)).add(look.scale(-1.2 * kc)).add(0, 0.6 + 0.4 * kc, 0);
 		float ab = smooth(clamp01((t - (blast - 14)) / 7f));   // A -> B
 		float bc = smooth(clamp01((t - (blast + 1)) / 6f));    // B -> C
-		net.minecraft.util.math.Vec3d from = fromA.lerp(fromB, ab).lerp(fromC, bc);
-		net.minecraft.util.math.Vec3d target = midA.lerp(head, ab).lerp(midC, bc);
+		net.minecraft.world.phys.Vec3 from = fromA.lerp(fromB, ab).lerp(fromC, bc);
+		net.minecraft.world.phys.Vec3 target = midA.lerp(head, ab).lerp(midC, bc);
 		// camera shake from the blast, easing off
 		float shake = Math.max(0f, 1f - (t - blast) / 18f) * (t >= blast ? 0.16f : 0f);
 		from = from.add(Math.sin(t * 3.7) * shake, Math.cos(t * 4.3) * shake, Math.sin(t * 5.1) * shake);
-		var hit = mc.world.raycast(new net.minecraft.world.RaycastContext(target, from,
-				net.minecraft.world.RaycastContext.ShapeType.VISUAL, net.minecraft.world.RaycastContext.FluidHandling.NONE, e));
-		if (hit.getType() != net.minecraft.util.hit.HitResult.Type.MISS) {
+		var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(target, from,
+				net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, e));
+		if (hit.getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
 			var back = from.subtract(target).normalize();
-			from = hit.getPos().subtract(back.multiply(0.3));
+			from = hit.getLocation().subtract(back.scale(0.3));
 		}
 		var d = target.subtract(from);
 		float yaw = (float) (Math.toDegrees(Math.atan2(d.z, d.x)) - 90.0);
@@ -356,12 +359,12 @@ public final class ClientCutscene {
 		return v * v * (3 - 2 * v);
 	}
 
-	private static void caption(DrawContext ctx, MinecraftClient mc, int w, int h, int bar, String line, int color, float size, float jitter) {
-		ctx.getMatrices().push();
-		ctx.getMatrices().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
-		ctx.getMatrices().scale(size, size, 1f);
-		ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-		ctx.getMatrices().pop();
+	private static void caption(GuiGraphics ctx, Minecraft mc, int w, int h, int bar, String line, int color, float size, float jitter) {
+		ctx.pose().pushPose();
+		ctx.pose().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
+		ctx.pose().scale(size, size, 1f);
+		ctx.drawCenteredString(mc.font, line, 0, 0, color);
+		ctx.pose().popPose();
 	}
 
 	/** True while any cutscene is playing (the normal HUD is hidden so the captions are clear). */
@@ -369,19 +372,19 @@ public final class ClientCutscene {
 		return active;
 	}
 
-	public static void renderHud(DrawContext ctx, RenderTickCounter tickCounter) {
+	public static void renderHud(GuiGraphics ctx, DeltaTracker tickCounter) {
 		if (!active) return;
-		MinecraftClient mc = MinecraftClient.getInstance();
-		int w = ctx.getScaledWindowWidth();
-		int h = ctx.getScaledWindowHeight();
-		float slide = Math.min(1f, (shown + tickCounter.getTickDelta(true)) / 6f);
+		Minecraft mc = Minecraft.getInstance();
+		int w = ctx.guiWidth();
+		int h = ctx.guiHeight();
+		float slide = Math.min(1f, (shown + tickCounter.getGameTimeDeltaPartialTick(true)) / 6f);
 		int bar = (int) (h * 0.08f * slide);
 		ctx.fill(0, 0, w, bar, 0xFF000000);
 		ctx.fill(0, h - bar, w, h, 0xFF000000);
 
 		if (ClientGhost.cutsceneKind == 4) return;   // the tornado: no captions, just the action
 		if (ClientGhost.cutsceneKind == 9) {
-			float el = com.phantompowers.Cutscenes.HERO_OFF_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.HERO_OFF_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float change = com.phantompowers.Cutscenes.HERO_OFF_CHANGE;
 			int a = (int) (60 * Math.max(0f, 1f - el / change));
 			ctx.fillGradient(0, bar, w, h / 3, (a << 24) | 0x33FF77, 0);
@@ -390,7 +393,7 @@ public final class ClientCutscene {
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 10) {
-			float el = com.phantompowers.Cutscenes.DARK_OFF_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.DARK_OFF_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float change = com.phantompowers.Cutscenes.DARK_OFF_CHANGE;
 			// the green tint fights back in flickers, then drains away
 			float beat = (float) Math.pow(Math.abs(Math.sin(el * 0.26)), 6);
@@ -403,7 +406,7 @@ public final class ClientCutscene {
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 11) {
-			float el = com.phantompowers.Cutscenes.SUIT_OFF_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.SUIT_OFF_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float done = com.phantompowers.Cutscenes.SUIT_OFF_DONE;
 			// the visor HUD shutting down: brackets shrink in, the scan line slows and dims, then a blink out
 			float k = Math.min(1f, el / done);
@@ -421,7 +424,7 @@ public final class ClientCutscene {
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 7) {
-			float el = com.phantompowers.Cutscenes.HERO_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.HERO_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float change = com.phantompowers.Cutscenes.HERO_CHANGE;
 			// a soft green glow building at the edges of the screen
 			int a = (int) (Math.min(1f, el / change) * 70);
@@ -446,15 +449,15 @@ public final class ClientCutscene {
 					if (fl > 0) ctx.fill(0, 0, w, h, (fl << 24) | 0xE8FFF0);
 				}
 			}
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(size, size, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f, h - bar / 2f - 6, 0);
+			ctx.pose().scale(size, size, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 8) {
-			float el = com.phantompowers.Cutscenes.SUIT_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.SUIT_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float plates = com.phantompowers.Cutscenes.SUIT_PLATES, done = com.phantompowers.Cutscenes.SUIT_DONE;
 			// a cyan visor HUD booting up: scan line, corner brackets, status text
 			int cyan = 0x66E0FF;
@@ -479,15 +482,15 @@ public final class ClientCutscene {
 				int fl = (int) (180 * Math.max(0f, 1f - (el - done) / 6f));
 				if (fl > 0) ctx.fill(0, 0, w, h, (fl << 24) | 0xC8F4FF);
 			}
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(size, size, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f, h - bar / 2f - 6, 0);
+			ctx.pose().scale(size, size, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 5) {
-			float el = com.phantompowers.Cutscenes.DARK_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.DARK_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float change = com.phantompowers.Cutscenes.DARK_CHANGE;
 			// a sickly green tint creeping in from the edges, pulsing like a heartbeat
 			float beat = (float) Math.pow(Math.abs(Math.sin(el * 0.12)), 4);
@@ -515,15 +518,15 @@ public final class ClientCutscene {
 					if (fl > 0) ctx.fill(0, 0, w, h, (fl << 24) | 0xFF80E0);
 				}
 			}
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(size, size, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f, h - bar / 2f - 6, 0);
+			ctx.pose().scale(size, size, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 6) {
-			float el = com.phantompowers.Cutscenes.ORIGIN_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.Cutscenes.ORIGIN_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float blast = com.phantompowers.Cutscenes.ORIGIN_BLAST;
 			String line;
 			int color = 0xFFFFFFFF;
@@ -545,15 +548,15 @@ public final class ClientCutscene {
 				size = k < 18 ? 1.6f : 2.0f;
 			}
 			float jitter = el >= 18 && el < blast ? (float) Math.sin(shown * 3.3) * 2.5f : 0f;
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(size, size, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
+			ctx.pose().scale(size, size, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 3) {
-			float el = com.phantompowers.DarkPowers.PORTAL_TICKS - ClientGhost.cutscene + tickCounter.getTickDelta(true);
+			float el = com.phantompowers.DarkPowers.PORTAL_TICKS - ClientGhost.cutscene + tickCounter.getGameTimeDeltaPartialTick(true);
 			float blast = com.phantompowers.DarkPowers.PORTAL_BLAST;
 			String line;
 			int color = 0xFFFFFFFF;
@@ -575,18 +578,18 @@ public final class ClientCutscene {
 				size = k < 16 ? 2.6f : 1.6f;
 			}
 			float jitter = el >= blast && el < blast + 16 ? (float) Math.sin(shown * 3.3) * 3f : 0f;
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(size, size, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
+			ctx.pose().scale(size, size, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (ClientGhost.cutsceneKind == 2) {
 			// Wail finale: the screen pulses green while you scream, then fades as you drain
 			boolean screaming = ClientGhost.cutscene > 30;
 			if (screaming) {
-				int a = (int) (40 + 40 * Math.abs(Math.sin((shown + tickCounter.getTickDelta(true)) * 0.6)));
+				int a = (int) (40 + 40 * Math.abs(Math.sin((shown + tickCounter.getGameTimeDeltaPartialTick(true)) * 0.6)));
 				ctx.fill(0, bar, w, h - bar, (a << 24) | 0x33FF77);
 			} else {
 				int a = (int) (120 * (1 - ClientGhost.cutscene / 30f));
@@ -595,11 +598,11 @@ public final class ClientCutscene {
 			String line = screaming ? "AAAAAAAAAAHHHHHH!" : "...completely drained...";
 			int color = screaming ? 0xFF66FF99 : 0xFFBBBBBB;
 			float jitter = screaming ? (float) Math.sin(shown * 3.1) * 2f : 0f;
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(screaming ? 2.4f : 1.6f, screaming ? 2.4f : 1.6f, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f + jitter, h - bar / 2f - 6, 0);
+			ctx.pose().scale(screaming ? 2.4f : 1.6f, screaming ? 2.4f : 1.6f, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 			return;
 		}
 		if (shown > 6) {
@@ -612,11 +615,11 @@ public final class ClientCutscene {
 				line = ClientGhost.cutsceneToGhost ? "I'M GOING GHOST!" : "Going human...";
 				color = ClientGhost.cutsceneToGhost ? 0xFFFFFFFF : 0xFFDDDDDD;
 			}
-			ctx.getMatrices().push();
-			ctx.getMatrices().translate(w / 2f, h - bar / 2f - 6, 0);
-			ctx.getMatrices().scale(2f, 2f, 1f);
-			ctx.drawCenteredTextWithShadow(mc.textRenderer, line, 0, 0, color);
-			ctx.getMatrices().pop();
+			ctx.pose().pushPose();
+			ctx.pose().translate(w / 2f, h - bar / 2f - 6, 0);
+			ctx.pose().scale(2f, 2f, 1f);
+			ctx.drawCenteredString(mc.font, line, 0, 0, color);
+			ctx.pose().popPose();
 		}
 	}
 }

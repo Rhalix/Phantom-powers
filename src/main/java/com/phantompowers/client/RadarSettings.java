@@ -1,10 +1,9 @@
 package com.phantompowers.client;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
+import com.phantompowers.compat.FabricLoader;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -47,8 +46,8 @@ public final class RadarSettings {
 			Files.writeString(file(), Integer.toString(mode));
 		} catch (Exception ignored) {
 		}
-		MinecraftClient mc = MinecraftClient.getInstance();
-		if (mc.player != null) mc.player.sendMessage(Text.literal("Radar: " + NAMES[mode]).formatted(mode == OFF ? Formatting.GRAY : Formatting.AQUA), true);
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null) mc.player.displayClientMessage(Component.literal("Radar: " + NAMES[mode]).withStyle(mode == OFF ? ChatFormatting.GRAY : ChatFormatting.AQUA), true);
 	}
 
 	public static void cycle() {

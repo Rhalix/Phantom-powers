@@ -1,8 +1,8 @@
 package com.phantompowers;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
 
 /** Everything the mod remembers about one player. */
 public class GhostData {
@@ -39,11 +39,11 @@ public class GhostData {
 	public boolean loadoutInit;
 	/** The dark half-ghost: unlocked after the prototype portal's ecto acne wears off. Saved. */
 	public boolean dark;
-	public net.minecraft.util.math.Vec3d portalCenter;
+	public net.minecraft.world.phys.Vec3 portalCenter;
 	public boolean missileAim;
 	public int spinCooldown, dashTicks;
-	public net.minecraft.util.math.Vec3d spinDir = new net.minecraft.util.math.Vec3d(0, 0, 1);
-	public net.minecraft.entity.Entity dashTarget;
+	public net.minecraft.world.phys.Vec3 spinDir = new net.minecraft.world.phys.Vec3(0, 0, 1);
+	public net.minecraft.world.entity.Entity dashTarget;
 	/** Use the dark form when going ghost (can be switched in Ghost Skills). Saved. */
 	public boolean darkMode;
 	/** Ticks of ecto acne left. Saved. */
@@ -80,7 +80,7 @@ public class GhostData {
 	public boolean holdMadeIntangible;
 	public boolean suitOn;
 	public boolean cutsceneToGhost;
-	public net.minecraft.util.math.Vec3d cutsceneAnchor;
+	public net.minecraft.world.phys.Vec3 cutsceneAnchor;
 	public Entity possessing;
 	public boolean prevAiDisabled;
 	public int possessTicks;
@@ -102,8 +102,8 @@ public class GhostData {
 		return (unlocked & (1 << skill)) != 0;
 	}
 
-	public NbtCompound toNbt() {
-		NbtCompound n = new NbtCompound();
+	public CompoundTag toNbt() {
+		CompoundTag n = new CompoundTag();
 		n.putBoolean("powers", powers);
 		n.putBoolean("pending", pendingPowers);
 		n.putInt("points", points);
@@ -145,7 +145,7 @@ public class GhostData {
 		return n;
 	}
 
-	public static GhostData fromNbt(NbtCompound n) {
+	public static GhostData fromNbt(CompoundTag n) {
 		GhostData d = new GhostData();
 		d.powers = n.getBoolean("powers");
 		d.pendingPowers = n.getBoolean("pending");
@@ -177,16 +177,16 @@ public class GhostData {
 		d.energy = n.contains("energy") ? n.getFloat("energy") : GhostPowers.MAX_ENERGY;
 		if (n.contains("respawnDim")) {
 			d.respawnDim = n.getString("respawnDim");
-			d.respawnPos = BlockPos.fromLong(n.getLong("respawnPos"));
+			d.respawnPos = BlockPos.of(n.getLong("respawnPos"));
 		}
 		if (n.contains("portalDim")) {
 			d.portalDim = n.getString("portalDim");
-			d.portalPos = BlockPos.fromLong(n.getLong("portalPos"));
+			d.portalPos = BlockPos.of(n.getLong("portalPos"));
 		}
 		if (n.contains("thermosDim")) {
 			d.thermosDim = n.getString("thermosDim");
-			d.thermosPos = BlockPos.fromLong(n.getLong("thermosPos"));
-			if (n.contains("thermosCell")) d.thermosCell = BlockPos.fromLong(n.getLong("thermosCell"));
+			d.thermosPos = BlockPos.of(n.getLong("thermosPos"));
+			if (n.contains("thermosCell")) d.thermosCell = BlockPos.of(n.getLong("thermosCell"));
 		}
 		return d;
 	}

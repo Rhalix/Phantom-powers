@@ -1,14 +1,13 @@
 package com.phantompowers;
 
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.world.World;
-
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 
 /** Who is currently phasing through things. Read by the mixins every tick, so it must be cheap. */
 public final class GhostFlags {
@@ -24,19 +23,19 @@ public final class GhostFlags {
 	public static final Set<UUID> CLIENT_SUITED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 	/** Ghost-form players who are flying right now, as told to this client. */
 	public static final Set<UUID> CLIENT_FLYING = java.util.concurrent.ConcurrentHashMap.newKeySet();
-	public static final net.minecraft.util.Identifier GHOST_SKIN = net.minecraft.util.Identifier.of("phantom", "textures/entity/ghost_form.png");
-	public static final net.minecraft.util.Identifier SUIT_SKIN = net.minecraft.util.Identifier.of("phantom", "textures/entity/hunter_suit.png");
+	public static final net.minecraft.resources.ResourceLocation GHOST_SKIN = new net.minecraft.resources.ResourceLocation("phantom", "textures/entity/ghost_form.png");
+	public static final net.minecraft.resources.ResourceLocation SUIT_SKIN = new net.minecraft.resources.ResourceLocation("phantom", "textures/entity/hunter_suit.png");
 
 	/** The skin to draw this player with instead of their own, or null. */
-	public static net.minecraft.util.Identifier clientSkinOverride(Entity e) {
-		if (!(e instanceof PlayerEntity)) return null;
-		UUID id = e.getUuid();
-		if (!CLIENT_SUITED.isEmpty() && CLIENT_SUITED.contains(id) && (CLIENT_GHOSTS.isEmpty() || !CLIENT_GHOSTS.contains(id))) return suitSkin.apply((PlayerEntity) e);
+	public static net.minecraft.resources.ResourceLocation clientSkinOverride(Entity e) {
+		if (!(e instanceof Player)) return null;
+		UUID id = e.getUUID();
+		if (!CLIENT_SUITED.isEmpty() && CLIENT_SUITED.contains(id) && (CLIENT_GHOSTS.isEmpty() || !CLIENT_GHOSTS.contains(id))) return suitSkin.apply((Player) e);
 		return null;
 	}
 
 	/** The (possibly repainted) hunter suit skin for a player; the client swaps in a painted version. */
-	public static java.util.function.Function<PlayerEntity, net.minecraft.util.Identifier> suitSkin = p -> SUIT_SKIN;
+	public static java.util.function.Function<Player, net.minecraft.resources.ResourceLocation> suitSkin = p -> SUIT_SKIN;
 
 	/** Players with their Ecto Shield up, as told to this client. */
 	public static final Set<UUID> CLIENT_SHIELDED = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -64,10 +63,10 @@ public final class GhostFlags {
 	public static final Set<UUID> HOLDERS = new HashSet<>();
 
 	public static boolean isHolding(Entity e) {
-		World w = e.getWorld();
+		Level w = e.level();
 		if (w == null) return false;
-		if (w.isClient) return clientSelfHolding && e instanceof PlayerEntity p && p.isMainPlayer();
-		return !HOLDERS.isEmpty() && HOLDERS.contains(e.getUuid());
+		if (w.isClientSide) return clientSelfHolding && e instanceof Player p && p.isLocalPlayer();
+		return !HOLDERS.isEmpty() && HOLDERS.contains(e.getUUID());
 	}
 
 	public static final class TempPhase {
@@ -84,20 +83,20 @@ public final class GhostFlags {
 
 	/** Intangible = walks through blocks, takes no damage. */
 	public static boolean isIntangible(Entity e) {
-		World w = e.getWorld();
+		Level w = e.level();
 		if (w == null) return false;
-		if (w.isClient) {
-			return clientSelfIntangible && e instanceof PlayerEntity p && p.isMainPlayer();
+		if (w.isClientSide) {
+			return clientSelfIntangible && e instanceof Player p && p.isLocalPlayer();
 		}
 		if (SELF.isEmpty() && TEMP.isEmpty()) return false;
-		UUID id = e.getUuid();
+		UUID id = e.getUUID();
 		return SELF.contains(id) || TEMP.containsKey(id);
 	}
 
 	/** Possessed hosts: float with no collision while the ghost steers them. */
 	public static boolean isHost(Entity e) {
-		World w = e.getWorld();
-		return w != null && !w.isClient && !HOSTS.isEmpty() && HOSTS.contains(e.getUuid());
+		Level w = e.level();
+		return w != null && !w.isClientSide && !HOSTS.isEmpty() && HOSTS.contains(e.getUUID());
 	}
 
 	/** Should this entity get the glowing see-through ghost look on this client? */

@@ -2,20 +2,20 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModItems;
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.ai.goal.EscapeDangerGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.world.World;
+import net.minecraft.ChatFormatting;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.PanicGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 /** A harmless wandering ghost in old-fashioned clothes, carrying a little ghost lantern. Talk to it! */
 public class LostSoulEntity extends WalkerGhostEntity {
@@ -30,46 +30,46 @@ public class LostSoulEntity extends WalkerGhostEntity {
 			"Ectoplasm? Here, I won't be needing it."};
 	private boolean gave;
 
-	public LostSoulEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public LostSoulEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
-		this.experiencePoints = 2;
+		this.xpReward = 2;
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 16.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.22);
+				.add(Attributes.MAX_HEALTH, 16.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.22);
 	}
 
 	@Override
-	protected void initGoals() {
+	protected void registerGoals() {
 		addIdleGoals();
-		this.goalSelector.add(1, new EscapeDangerGoal(this, 1.4));
+		this.goalSelector.addGoal(1, new PanicGoal(this, 1.4));
 	}
 
 	@Override
-	protected ActionResult interactMob(PlayerEntity player, Hand hand) {
-		if (getWorld().isClient) return ActionResult.SUCCESS;
+	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+		if (level().isClientSide) return InteractionResult.SUCCESS;
 		int i = random.nextInt(LINES.length);
-		player.sendMessage(Text.literal("Lost Soul: \"" + LINES[i] + "\"").formatted(Formatting.AQUA), false);
+		player.displayClientMessage(Component.literal("Lost Soul: \"" + LINES[i] + "\"").withStyle(ChatFormatting.AQUA), false);
 		if (i == LINES.length - 1 && !gave) {
 			gave = true;
-			player.giveItemStack(new ItemStack(ModItems.ECTOPLASM, 2 + random.nextInt(3)));
+			player.addItem(new ItemStack(ModItems.ECTOPLASM, 2 + random.nextInt(3)));
 		}
 		getNavigation().stop();
-		getLookControl().lookAt(player);
-		return ActionResult.CONSUME;
+		getLookControl().setLookAt(player);
+		return InteractionResult.CONSUME;
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putBoolean("Gave", gave);
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
 		gave = nbt.getBoolean("Gave");
 	}
 

@@ -2,33 +2,33 @@ package com.phantompowers.entity;
 
 import com.phantompowers.ModItems;
 import com.phantompowers.ModSounds;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.ai.goal.ActiveTargetGoal;
-import net.minecraft.entity.ai.goal.LookAtEntityGoal;
-import net.minecraft.entity.ai.goal.RevengeGoal;
-import net.minecraft.entity.attribute.DefaultAttributeContainer;
-import net.minecraft.entity.attribute.EntityAttributes;
-import net.minecraft.entity.damage.DamageSource;
-import net.minecraft.entity.data.DataTracker;
-import net.minecraft.entity.data.TrackedData;
-import net.minecraft.entity.data.TrackedDataHandlerRegistry;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.PathAwareEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Formatting;
-import net.minecraft.util.Hand;
-import net.minecraft.world.World;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 
 /**
  * The ghost that haunts a Ghost Zone room. Each room theme has its own ghost with its own look,
@@ -46,34 +46,34 @@ public class RoomGhostEntity extends AbstractGhostEntity {
 			"Blub... you can breathe again with this.",
 			"Peace, traveler. May fortune walk beside you."};
 
-	private static final TrackedData<Integer> VARIANT = DataTracker.registerData(RoomGhostEntity.class, TrackedDataHandlerRegistry.INTEGER);
+	private static final EntityDataAccessor<Integer> VARIANT = SynchedEntityData.defineId(RoomGhostEntity.class, EntityDataSerializers.INT);
 	private boolean gifted;
 
-	public RoomGhostEntity(EntityType<? extends PathAwareEntity> type, World world) {
+	public RoomGhostEntity(EntityType<? extends PathfinderMob> type, Level world) {
 		super(type, world);
 	}
 
-	public static DefaultAttributeContainer.Builder createAttributes() {
+	public static AttributeSupplier.Builder createAttributes() {
 		return createMobAttributes()
-				.add(EntityAttributes.GENERIC_MAX_HEALTH, 24.0)
-				.add(EntityAttributes.GENERIC_MOVEMENT_SPEED, 0.28)
-				.add(EntityAttributes.GENERIC_FLYING_SPEED, 0.55)
-				.add(EntityAttributes.GENERIC_ATTACK_DAMAGE, 5.0)
-				.add(EntityAttributes.GENERIC_FOLLOW_RANGE, 24.0);
+				.add(Attributes.MAX_HEALTH, 24.0)
+				.add(Attributes.MOVEMENT_SPEED, 0.28)
+				.add(Attributes.FLYING_SPEED, 0.55)
+				.add(Attributes.ATTACK_DAMAGE, 5.0)
+				.add(Attributes.FOLLOW_RANGE, 24.0);
 	}
 
 	@Override
-	protected void initDataTracker(DataTracker.Builder builder) {
-		super.initDataTracker(builder);
-		builder.add(VARIANT, 0);
+	protected void defineSynchedData() {
+		super.defineSynchedData();
+		this.entityData.define(VARIANT, 0);
 	}
 
 	public int getVariant() {
-		return Math.floorMod(dataTracker.get(VARIANT), NAMES.length);
+		return Math.floorMod(entityData.get(VARIANT), NAMES.length);
 	}
 
 	public void setVariant(int v) {
-		dataTracker.set(VARIANT, Math.floorMod(v, NAMES.length));
+		entityData.set(VARIANT, Math.floorMod(v, NAMES.length));
 	}
 
 	public boolean isHostile() {
@@ -81,41 +81,41 @@ public class RoomGhostEntity extends AbstractGhostEntity {
 	}
 
 	@Override
-	protected Text getDefaultName() {
-		return Text.literal(NAMES[getVariant()]);
+	protected Component getTypeName() {
+		return Component.literal(NAMES[getVariant()]);
 	}
 
 	@Override
-	protected void initGoals() {
-		this.goalSelector.add(1, new HostileGhostEntity.ChargeGoal(this) {
+	protected void registerGoals() {
+		this.goalSelector.addGoal(1, new HostileGhostEntity.ChargeGoal(this) {
 			@Override
-			public boolean canStart() {
-				return isHostile() && super.canStart();
+			public boolean canUse() {
+				return isHostile() && super.canUse();
 			}
 		});
-		this.goalSelector.add(3, new FriendlyGhostEntity.FollowPlayerGoal(this) {
+		this.goalSelector.addGoal(3, new FriendlyGhostEntity.FollowPlayerGoal(this) {
 			@Override
-			public boolean canStart() {
-				return !isHostile() && super.canStart();
+			public boolean canUse() {
+				return !isHostile() && super.canUse();
 			}
 		});
-		this.goalSelector.add(6, new DriftGoal(this));
-		this.goalSelector.add(7, new LookAtEntityGoal(this, PlayerEntity.class, 10.0f));
-		this.targetSelector.add(1, new RevengeGoal(this));
-		this.targetSelector.add(2, new ActiveTargetGoal<>(this, PlayerEntity.class, 10, true, false, p -> isHostile()));
+		this.goalSelector.addGoal(6, new DriftGoal(this));
+		this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 10.0f));
+		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, p -> isHostile()));
 	}
 
 	@Override
-	public boolean tryAttack(Entity target) {
-		boolean hit = super.tryAttack(target);
+	public boolean doHurtTarget(Entity target) {
+		boolean hit = super.doHurtTarget(target);
 		if (!hit || !(target instanceof LivingEntity le)) return hit;
 		switch (getVariant()) {
-			case 1 -> { le.setFrozenTicks(Math.min(le.getMinFreezeDamageTicks() + 60, le.getFrozenTicks() + 80)); le.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 60, 1), this); }
-			case 2 -> le.setOnFireFor(4);
-			case 4 -> { if (le instanceof PlayerEntity p && p.experienceLevel > 0) p.addExperience(-8); }
-			case 5 -> le.addStatusEffect(new StatusEffectInstance(StatusEffects.WEAKNESS, 100, 0), this);
-			case 6 -> le.addStatusEffect(new StatusEffectInstance(StatusEffects.MINING_FATIGUE, 100, 1), this);
-			case 7 -> { le.addVelocity(0, 0.6, 0); le.velocityModified = true; }
+			case 1 -> { le.setTicksFrozen(Math.min(le.getTicksRequiredToFreeze() + 60, le.getTicksFrozen() + 80)); le.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 1), this); }
+			case 2 -> le.setSecondsOnFire(4);
+			case 4 -> { if (le instanceof Player p && p.experienceLevel > 0) p.giveExperiencePoints(-8); }
+			case 5 -> le.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0), this);
+			case 6 -> le.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 100, 1), this);
+			case 7 -> { le.push(0, 0.6, 0); le.hurtMarked = true; }
 			default -> { }
 		}
 		return true;
@@ -124,34 +124,34 @@ public class RoomGhostEntity extends AbstractGhostEntity {
 	@Override
 	public void tick() {
 		super.tick();
-		if (getWorld() instanceof ServerWorld w && age % 100 == 0 && getVariant() == 3) {
+		if (level() instanceof ServerLevel w && tickCount % 100 == 0 && getVariant() == 3) {
 			// The Bloom Sprite heals players near it
-			for (PlayerEntity p : w.getPlayers(p -> p.squaredDistanceTo(this) < 64)) {
-				p.addStatusEffect(new StatusEffectInstance(StatusEffects.REGENERATION, 80, 0), this);
+			for (Player p : w.getPlayers(p -> p.distanceToSqr(this) < 64)) {
+				p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 80, 0), this);
 			}
-			w.spawnParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 1, getZ(), 10, 1.5, 0.5, 1.5, 0);
+			w.sendParticles(ParticleTypes.HAPPY_VILLAGER, getX(), getY() + 1, getZ(), 10, 1.5, 0.5, 1.5, 0);
 		}
-		if (getWorld().isClient && age % 4 == 0) {
+		if (level().isClientSide && tickCount % 4 == 0) {
 			switch (getVariant()) {
-				case 1 -> getWorld().addParticle(ParticleTypes.SNOWFLAKE, getX(), getY() + 1, getZ(), 0, -0.02, 0);
-				case 2 -> getWorld().addParticle(ParticleTypes.SMALL_FLAME, getX(), getY() + 1.6, getZ(), 0, 0.02, 0);
-				case 9 -> getWorld().addParticle(ParticleTypes.BUBBLE_POP, getX(), getY() + 1.2, getZ(), 0, 0.03, 0);
-				case 10 -> getWorld().addParticle(ParticleTypes.END_ROD, getX(), getY() + 2.1, getZ(), 0, 0.01, 0);
+				case 1 -> level().addParticle(ParticleTypes.SNOWFLAKE, getX(), getY() + 1, getZ(), 0, -0.02, 0);
+				case 2 -> level().addParticle(ParticleTypes.SMALL_FLAME, getX(), getY() + 1.6, getZ(), 0, 0.02, 0);
+				case 9 -> level().addParticle(ParticleTypes.BUBBLE_POP, getX(), getY() + 1.2, getZ(), 0, 0.03, 0);
+				case 10 -> level().addParticle(ParticleTypes.END_ROD, getX(), getY() + 2.1, getZ(), 0, 0.01, 0);
 				default -> { }
 			}
 		}
 	}
 
 	@Override
-	protected ActionResult interactMob(PlayerEntity player, Hand hand) {
-		if (isHostile() || hand != Hand.MAIN_HAND) return ActionResult.PASS;
-		if (getWorld().isClient) return ActionResult.SUCCESS;
+	protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+		if (isHostile() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+		if (level().isClientSide) return InteractionResult.SUCCESS;
 		if (gifted) {
-			player.sendMessage(Text.literal(NAMES[getVariant()] + ": I've nothing more to give... but thank you for visiting.").formatted(Formatting.AQUA), false);
-			return ActionResult.SUCCESS;
+			player.displayClientMessage(Component.literal(NAMES[getVariant()] + ": I've nothing more to give... but thank you for visiting.").withStyle(ChatFormatting.AQUA), false);
+			return InteractionResult.SUCCESS;
 		}
 		gifted = true;
-		player.sendMessage(Text.literal(NAMES[getVariant()] + ": " + GREETINGS[getVariant()]).formatted(Formatting.AQUA), false);
+		player.displayClientMessage(Component.literal(NAMES[getVariant()] + ": " + GREETINGS[getVariant()]).withStyle(ChatFormatting.AQUA), false);
 		ItemStack gift = switch (getVariant()) {
 			case 0 -> new ItemStack(Items.EXPERIENCE_BOTTLE, 5);
 			case 3 -> new ItemStack(Items.GOLDEN_CARROT, 6);
@@ -160,34 +160,34 @@ public class RoomGhostEntity extends AbstractGhostEntity {
 			case 10 -> new ItemStack(Items.AMETHYST_SHARD, 6);
 			default -> new ItemStack(ModItems.ECTOPLASM, 3);
 		};
-		if (getVariant() == 8) player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOW_FALLING, 1200, 0));
-		if (getVariant() == 9) player.addStatusEffect(new StatusEffectInstance(StatusEffects.WATER_BREATHING, 2400, 0));
-		if (getVariant() == 10) player.addStatusEffect(new StatusEffectInstance(StatusEffects.LUCK, 6000, 0));
-		if (!player.giveItemStack(gift)) player.dropItem(gift, false);
-		if (getWorld() instanceof ServerWorld sw) sw.spawnParticles(ParticleTypes.HEART, getX(), getY() + getHeight(), getZ(), 5, 0.4, 0.3, 0.4, 0);
+		if (getVariant() == 8) player.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 1200, 0));
+		if (getVariant() == 9) player.addEffect(new MobEffectInstance(MobEffects.WATER_BREATHING, 2400, 0));
+		if (getVariant() == 10) player.addEffect(new MobEffectInstance(MobEffects.LUCK, 6000, 0));
+		if (!player.addItem(gift)) player.drop(gift, false);
+		if (level() instanceof ServerLevel sw) sw.sendParticles(ParticleTypes.HEART, getX(), getY() + getBbHeight(), getZ(), 5, 0.4, 0.3, 0.4, 0);
 		playSound(ModSounds.GHOST_FRIENDLY, 1.0f, 1.3f);
-		return ActionResult.SUCCESS;
+		return InteractionResult.SUCCESS;
 	}
 
 	@Override
-	public void writeCustomDataToNbt(NbtCompound nbt) {
-		super.writeCustomDataToNbt(nbt);
+	public void addAdditionalSaveData(CompoundTag nbt) {
+		super.addAdditionalSaveData(nbt);
 		nbt.putInt("Variant", getVariant());
 		nbt.putBoolean("Gifted", gifted);
 	}
 
 	@Override
-	public void readCustomDataFromNbt(NbtCompound nbt) {
-		super.readCustomDataFromNbt(nbt);
+	public void readAdditionalSaveData(CompoundTag nbt) {
+		super.readAdditionalSaveData(nbt);
 		setVariant(nbt.getInt("Variant"));
 		gifted = nbt.getBoolean("Gifted");
 	}
 
 	@Override
-	protected void dropLoot(DamageSource source, boolean causedByPlayer) {
-		super.dropLoot(source, causedByPlayer);
+	protected void dropFromLootTable(DamageSource source, boolean causedByPlayer) {
+		super.dropFromLootTable(source, causedByPlayer);
 		if (random.nextFloat() < 0.3f) {
-			dropStack(new ItemStack(isHostile() ? ModItems.ESSENCES[0] : ModItems.ESSENCES[1]));
+			spawnAtLocation(new ItemStack(isHostile() ? ModItems.ESSENCES[0] : ModItems.ESSENCES[1]));
 		}
 	}
 
